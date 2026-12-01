@@ -1,6 +1,7 @@
 {
   "name": "rela", "version": "0.2.0", "private": true, "type": "module",
   "scripts": {
+    "prepare:core": "node scripts/prepare-easytier.mjs",
     "dev": "vite", "build": "tsc --noEmit && vite build", "lint": "eslint . --max-warnings=0", "test": "vitest run",
     "tauri": "tauri", "desktop:dev": "tauri dev", "desktop:build": "tauri build"
   },

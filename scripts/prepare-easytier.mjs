@@ -1,0 +1,76 @@
+import { execFileSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { verifyEnginePe } from './engine-pe.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const lock = JSON.parse(await readFile(new URL('./engine-source.json', import.meta.url), 'utf8'))
+const cache = path.join(root, 'target/downloads')
+const build = path.join(root, 'target/easytier-build')
+const engine = path.join(root, 'src-tauri/binaries/easytier')
+const hash = bytes => createHash('sha256').update(bytes).digest('hex')
+const run = (file, args, opts = {}) => execFileSync(file, args, { windowsHide: true, ...opts })
+async function pinned(name, url, digest) {
+  const dest = path.join(cache, name)
+  if (hash(await readFile(dest).catch(() => Buffer.alloc(0))) === digest) return dest
+  const tmp = dest + '.' + randomUUID()
+  try {
+    run('curl', ['-fLsS', '--proto', '=https', '--proto-redir', '=https', '--retry', '2', '--max-time', '240', '-o', tmp, url], { stdio: 'inherit' })
+    if (hash(await readFile(tmp)) !== digest) throw new Error('下载内容摘要不匹配 ' + name)
+    await rename(tmp, dest)
+  } finally { await rm(tmp, { force: true }) }
+  return dest
+}
+async function put(dest, bytes) {
+  const tmp = dest + '.' + randomUUID()
+  try { await writeFile(tmp, bytes, { flag: 'wx' }); await rename(tmp, dest) }
+  finally { await rm(tmp, { force: true }) }
+}
+if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('请在 Windows x64 上构建网络引擎。')
+await Promise.all([cache, build, engine].map(dir => mkdir(dir, { recursive: true })))
+const tag = 'v' + lock.version
+const releaseName = 'easytier-windows-x86_64-' + tag + '.zip'
+const [source, release, protoc, vcArchive, yyArchive] = await Promise.all([
+  pinned('easytier-' + tag + '-source.tar.gz', 'https://codeload.github.com/EasyTier/EasyTier/tar.gz/refs/tags/' + tag, lock.source_sha256),
+  pinned(releaseName, 'https://github.com/EasyTier/EasyTier/releases/download/' + tag + '/' + releaseName, lock.release_sha256),
+  pinned('protoc-32.1-win64.zip', 'https://github.com/protocolbuffers/protobuf/releases/download/v32.1/protoc-32.1-win64.zip', lock.protoc_sha256),
+  pinned('vc-ltl.7z', 'https://github.com/Chuyu-Team/VC-LTL5/releases/download/v5.2.2/VC-LTL-Binary.7z', lock.vc_ltl_sha256),
+  pinned('yy-thunks.zip', 'https://github.com/Chuyu-Team/YY-Thunks/releases/download/v1.1.7/YY-Thunks-Objs.zip', lock.yy_thunks_sha256)
+])
+// Extract fresh verified sources. The separate Cargo target dir retains incremental build products.
+const sourceDir = await mkdtemp(path.join(build, 'source-'))
+const toolDir = path.join(build, 'protoc')
+const target = path.join(build, 'cargo-target')
+await mkdir(toolDir, { recursive: true })
+try {
+  const links = ['LICENSE', 'README.md', 'README_CN.md', 'assets']
+  run('tar', ['-xf', source, '--strip-components', '1', ...links.map(name => '--exclude=*/easytier/' + name), '-C', sourceDir])
+  for (const name of links) await cp(path.join(sourceDir, name), path.join(sourceDir, 'easytier', name), { recursive: true })
+  run('tar', ['-xf', protoc, '-C', toolDir])
+  const vc = path.join(build, 'vc-ltl')
+  const yy = path.join(build, 'yy-thunks')
+  for (const [archive, dir] of [[vcArchive, vc], [yyArchive, yy]]) run('7z', ['x', '-y', '-o' + dir, archive])
+  const env = { ...process.env, PROTOC: path.join(toolDir, 'bin/protoc.exe'), PROTOC_INCLUDE: path.join(toolDir, 'include'), CARGO_TARGET_DIR: target,
+    VC_LTL: vc, YY_THUNKS: yy, GIT_CEILING_DIRECTORIES: build, CARGO_PROFILE_RELEASE_LTO: 'thin', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' }
+  run('cargo', ['+stable', 'build', '--locked', '--release', '--target', 'x86_64-pc-windows-msvc', '-p', 'easytier', '--bin', 'easytier-core', '--bin', 'easytier-cli',
+    '--no-default-features', '--features', lock.features.join(',')], { cwd: sourceDir, env, stdio: 'inherit' })
+  const files = {}
+  for (const name of ['easytier-core.exe', 'easytier-cli.exe', 'wintun.dll']) {
+    const bytes = name === 'wintun.dll' ? run('tar', ['-xOf', release, 'easytier-windows-x86_64/wintun.dll']) : await readFile(path.join(target, 'x86_64-pc-windows-msvc/release', name))
+    files[name] = hash(bytes)
+    if (name.endsWith('.exe')) verifyEnginePe(bytes)
+    if (name === 'wintun.dll' && files[name] !== lock.wintun_sha256) throw new Error('Wintun 摘要不匹配')
+    await put(path.join(engine, name), bytes)
+  }
+  if ((await readdir(engine)).sort().join() !== Object.keys(files).sort().join()) throw new Error('引擎目录包含清单之外的文件')
+  for (const name of ['easytier-core.exe','easytier-cli.exe']) {
+    const version = run(path.join(engine, name), ['--version'], { cwd: engine, encoding: 'utf8', timeout: 5000 })
+    if (!version.includes(lock.version)) throw new Error('网络引擎版本校验失败')
+  }
+  await put(path.join(engine, '../engine-lock.json'), JSON.stringify({ version: lock.version, commit: lock.commit, files }))
+  console.log('EasyTier 源码构建和三个运行时组件校验通过。')
+} finally {
+  if (path.dirname(await realpath(sourceDir)) === await realpath(build)) await rm(sourceDir, { recursive: true, force: true })
+}

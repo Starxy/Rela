@@ -1,0 +1,15 @@
+{
+  "version": "2.7.1",
+  "commit": "0d9c52b169dc2112687ddefcf571cd01d383193c",
+  "source_sha256": "dd0ba6b726a843c3c25d2dcde4cac1002738c2246d70d647747c64adf21fc7b8",
+  "release_sha256": "6279ce18906f345345780b2f0c507125fcae861a54c45cc62efe58d5312de46b",
+  "wintun_sha256": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+  "protoc_sha256": "69569cbc178cd5785ecb7d93569913110677eafeb4b8f82970c361fad4c7cd66",
+  "vc_ltl_sha256": "04aa46a7d2af655bcf42c4937504525eb7e66a75910ed42fd25a1cdcec587df0",
+  "yy_thunks_sha256": "c3066f3f074ebc2a89b2def5f427bdea238dee17349d2bab579af519781691ab",
+  "features": [
+    "cli", "wireguard", "websocket", "smoltcp", "tun", "socks5", "kcp", "quic",
+    "magic-dns", "zstd", "lzo", "upnp", "icmp-proxy", "management", "endpoint-discovery",
+    "extended-services", "linux-netlink", "tcp-hole-punch"
+  ]
+}

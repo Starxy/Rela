@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, Serialize)]
 pub struct Snapshot {
+    pub connection: crate::engine::cli_rpc::Connection,
     pub revision: u64,
     pub settings: Settings,
     pub effective: Effective,
@@ -53,6 +54,7 @@ impl Backend {
             .and_then(|k| k.as_ref())
             .is_some_and(|c| c.network_name == effective.network);
         let snapshot = Snapshot {
+            connection: Default::default(),
             revision: 0,
             settings,
             effective,

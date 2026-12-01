@@ -1,6 +1,7 @@
 use tauri::Manager;
 mod commands;
 pub mod config;
+pub mod engine;
 pub mod paths;
 pub mod platform;
 pub mod protocol;
@@ -21,6 +22,7 @@ pub fn run() {
             let builder = tauri::WebviewWindowBuilder::from_config(app, window_config)?
                 .data_directory(paths.webview.clone());
             app.manage(state::Backend::load(paths)?);
+            engine::worker::launch(app.handle());
             builder.build()?;
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -30,6 +32,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_snapshot,
+            commands::connect,
+            commands::disconnect,
+            commands::reconnect,
             commands::sync_remote_config
         ])
         .run(tauri::generate_context!())

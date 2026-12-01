@@ -1,0 +1,58 @@
+use crate::{
+    config::{Effective, Settings, store::Secret},
+    protocol::{INVALID, KEY, Result},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use x25519_dalek::{X25519_BASEPOINT_BYTES, x25519};
+use zeroize::Zeroizing;
+pub const INSTANCE: &str = "5f9e7c9b-747a-47e5-b62b-3c2b607c312e";
+pub const PORTAL: &str = "127.0.0.1:35888";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    pub network: String,
+    pub peers: Vec<String>,
+    pub device_name: String,
+    pub private_mode: bool,
+    pub disable_p2p: bool,
+    pub key: Secret,
+}
+impl Profile {
+    pub fn new(s: &Settings, e: &Effective, key: Secret) -> Self {
+        Self {
+            network: e.network.clone(),
+            peers: e.peers.clone(),
+            device_name: s.device_name.clone(),
+            private_mode: s.private_mode,
+            disable_p2p: s.disable_p2p,
+            key,
+        }
+    }
+    pub fn render(&self) -> Result<Zeroizing<String>> {
+        use crate::config::validate::{label, peers};
+        if !label(&self.network, 128) || !label(&self.device_name, 64) || !peers(&self.peers) {
+            return Err(INVALID);
+        }
+        let public = public_key(self.key.expose())?;
+        let quote = |s: &str| toml::Value::String(s.into()).to_string();
+        let mut text = Zeroizing::new(format!(
+            "instance_name = \"rela\"\ninstance_id = \"{INSTANCE}\"\nhostname = {}\ndhcp = true\nlisteners = []\n\n[network_identity]\nnetwork_name = {}\n\n[secure_mode]\nenabled = true\nlocal_private_key = \"{}\"\nlocal_public_key = \"{public}\"\n\n[flags]\nprivate_mode = {}\ndisable_p2p = {}\ndev_name = \"Rela\"\n",
+            quote(&self.device_name),
+            quote(&self.network),
+            self.key.expose(),
+            self.private_mode,
+            self.disable_p2p
+        ));
+        for peer in &self.peers {
+            text.push_str(&format!("\n[[peer]]\nuri = {}\n", quote(peer)));
+        }
+        Ok(text)
+    }
+}
+pub fn public_key(key: &str) -> Result<String> {
+    let data = Zeroizing::new(STANDARD.decode(key).map_err(|_| KEY)?);
+    let private = Zeroizing::new(<[u8; 32]>::try_from(data.as_slice()).map_err(|_| KEY)?);
+    Ok(STANDARD.encode(x25519(*private, X25519_BASEPOINT_BYTES)))
+}

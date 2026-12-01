@@ -1,6 +1,6 @@
 # 第三方运行时组件与许可说明（Third-Party Notices）
 
-Rela 桌面客户端的 Windows x64 发行包（NSIS 安装版与 Portable 绿色版）在标准虚拟网卡（TUN）模式下，**仅随包分发**来自 EasyTier 官方正式发行版的 3 个未修改二进制组件：`easytier-core.exe`、`easytier-cli.exe` 与 `wintun.dll`。
+Rela 的 Windows x64 发行包随附 `easytier-core.exe`、`easytier-cli.exe` 和 `wintun.dll`。前两项由 Rela 从 EasyTier v2.7.1 的原始源码编译。官方 Windows 预编译程序静态导入 Packet.dll，Rela 的构建关闭了 faketcp 功能，并检查两个程序的 PE 导入表。Wintun 保留官方归档中的原始字节。
 
 ---
 
@@ -13,7 +13,7 @@ Rela 桌面客户端的 Windows x64 发行包（NSIS 安装版与 Portable 绿�
   - [third-party-licenses/EasyTier-LGPL-3.0.txt](third-party-licenses/EasyTier-LGPL-3.0.txt)
   - [third-party-licenses/GPL-3.0.txt](third-party-licenses/GPL-3.0.txt)
 - **分发与源码义务**：
-  - Rela 不对 EasyTier 源码进行修改，仅按官方发布包的 SHA-256 摘要校验后直接打包使用。
+  - Rela 固定 v2.7.1 对应的上游提交 `0d9c52b169dc2112687ddefcf571cd01d383193c`，保留上游 Cargo.lock。所选功能、源码 SHA-256 和构建命令分别见 `scripts/engine-source.json` 与 `scripts/prepare-easytier.mjs`。[对应源码归档](https://github.com/EasyTier/EasyTier/archive/0d9c52b169dc2112687ddefcf571cd01d383193c.tar.gz)
   - 每次对外发布 Rela 正式 Release 时，须保留本声明与上述许可文本，并在对应 Release 附件或明确链接中提供所打包 EasyTier 精确版本（例如 `v2.7.1`）的对应源码归档，以满足 LGPL-3.0 的相应源码（Corresponding Source）义务。
 
 ---

@@ -1,0 +1,214 @@
+//! Exercises the shipped binaries and production profile / RPC parser on loopback only.
+#![cfg(windows)]
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rela::{
+    config::store::Secret,
+    engine::{
+        assets,
+        cli_rpc::{Connector, Node},
+        process::query_at,
+        toml_gen::{INSTANCE, Profile, public_key},
+    },
+};
+use serde_json::Value;
+use std::{
+    fs,
+    io::{BufRead, BufReader},
+    net::TcpListener,
+    os::windows::process::CommandExt,
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tempfile::tempdir;
+use uuid::Uuid;
+
+fn key() -> String {
+    let mut b = [0; 32];
+    getrandom::fill(&mut b).unwrap();
+    STANDARD.encode(b)
+}
+struct Core {
+    name: String,
+    child: Child,
+    rejected: Arc<AtomicBool>,
+}
+impl Drop for Core {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+fn start(work: &Path, dir: &Path, name: &str, rpc: &str, body: &str) -> Core {
+    let file = work.join(format!("{name}.toml"));
+    fs::write(&file, body).unwrap();
+    let mut cmd = Command::new(dir.join("easytier-core.exe"));
+    if name != "manager" {
+        cmd.arg("--no-listener");
+    }
+    cmd.current_dir(work)
+        .args(["--disable-env-parsing", "--config-file"])
+        .arg(file)
+        .args([
+            "--rpc-portal",
+            rpc,
+            "--rpc-portal-whitelist",
+            "127.0.0.1/32",
+            "--console-log-level",
+            "warn",
+        ])
+        .creation_flags(0x08000000)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().expect("无法启动已校验的 EasyTier Core");
+    let rejected = Arc::new(AtomicBool::new(false));
+    fn drain(stream: impl std::io::Read + Send + 'static, flag: Arc<AtomicBool>) {
+        thread::spawn(move || {
+            for line in BufReader::new(stream)
+                .lines()
+                .map_while(std::result::Result::ok)
+            {
+                if line.contains("invalid proof") || line.contains("unknown credential") {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
+        });
+    }
+    drain(child.stdout.take().unwrap(), rejected.clone());
+    drain(child.stderr.take().unwrap(), rejected.clone());
+    Core {
+        name: name.to_owned(),
+        child,
+        rejected,
+    }
+}
+fn wait(core: &mut Core, mut check: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < end {
+        if let Some(code) = core.child.try_wait().unwrap() {
+            panic!("隔离节点 {} 提前退出 {code}。", core.name);
+        }
+        if check() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(160))
+    }
+    panic!("隔离节点未在时限内完成握手或给出拒绝信号")
+}
+fn isolate(mut config: toml::Table) -> String {
+    for list in ["stun_servers", "stun_servers_v6", "tcp_stun_servers"] {
+        config.insert(list.into(), toml::Value::Array(vec![]));
+    }
+    let flags = config
+        .entry("flags")
+        .or_insert_with(|| toml::Value::Table(Default::default()))
+        .as_table_mut()
+        .unwrap();
+    for (name, value) in [
+        ("no_tun", true),
+        ("enable_ipv6", false),
+        ("bind_device", false),
+        ("disable_upnp", true),
+        ("disable_udp_hole_punching", true),
+        ("disable_tcp_hole_punching", true),
+        ("private_mode", true),
+        ("disable_p2p", true),
+    ] {
+        flags.insert(name.into(), value.into());
+    }
+    toml::to_string(&config).unwrap()
+}
+fn issued_key(value: &Value) -> Option<&str> {
+    match value {
+        Value::Object(map) => map
+            .get("credential_secret")
+            .and_then(Value::as_str)
+            .or_else(|| map.values().find_map(issued_key)),
+        Value::Array(list) => list.iter().find_map(issued_key),
+        _ => None,
+    }
+}
+#[test]
+fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
+    // Suppress loader dialogs in this test process tree (no system-wide setting).
+    unsafe {
+        windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003);
+    }
+    let dir = assets::bundle().unwrap();
+    assets::verify(&dir).unwrap();
+    let temp = tempdir().unwrap();
+    let sockets: Vec<_> = (0..4)
+        .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
+        .collect();
+    let ports: Vec<_> = sockets
+        .iter()
+        .map(|s| s.local_addr().unwrap().to_string())
+        .collect();
+    drop(sockets);
+    let network = format!("rela-test-{}", Uuid::new_v4());
+    let private = key();
+    let mut manager:toml::Table=toml::from_str(&format!("instance_name='manager'\ninstance_id='{}'\ndhcp=false\nipv4='10.250.0.1'\nlisteners=['tcp://{}']\n[network_identity]\nnetwork_name='{network}'\nnetwork_secret='{}'\n[secure_mode]\nenabled=true\nlocal_private_key='{private}'\nlocal_public_key='{}'\n",Uuid::new_v4(),ports[0],key(),public_key(&private).unwrap())).unwrap();
+    manager.insert(
+        "credential_file".into(),
+        temp.path().join("issued.json").to_str().unwrap().into(),
+    );
+    let mut server = start(temp.path(), &dir, "manager", &ports[1], &isolate(manager));
+    wait(&mut server, || {
+        query_at::<Node>(&dir, &ports[1], "manager", &["node"]).is_ok()
+    });
+    let issued: Value = query_at(
+        &dir,
+        &ports[1],
+        "manager",
+        &["credential", "generate", "--ttl", "120"],
+    )
+    .unwrap();
+    for (attempt, credential) in [
+        issued_key(&issued)
+            .expect("管理节点应签发临时凭据")
+            .to_owned(),
+        key(),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let profile = Profile {
+            network: network.clone(),
+            peers: vec![format!("tcp://{}", ports[0])],
+            device_name: "isolated-client".into(),
+            private_mode: true,
+            disable_p2p: true,
+            key: Secret::parse(&credential).unwrap(),
+        };
+        let mut config: toml::Table = toml::from_str(&profile.render().unwrap()).unwrap();
+        config.insert("dhcp".into(), false.into());
+        config.insert("ipv4".into(), "10.250.0.2".into());
+        let rpc = &ports[attempt + 2];
+        let mut client = start(temp.path(), &dir, "client", rpc, &isolate(config));
+        let connected = || {
+            query_at::<Vec<Connector>>(&dir, rpc, "rela", &["connector"])
+                .is_ok_and(|rows| rows.iter().any(Connector::connected))
+        };
+        if attempt == 0 {
+            wait(&mut client, connected);
+            assert_eq!(
+                query_at::<Node>(&dir, rpc, "rela", &["node"])
+                    .unwrap()
+                    .inst_id,
+                INSTANCE
+            );
+        } else {
+            let rejected = client.rejected.clone();
+            wait(&mut client, || {
+                rejected.load(Ordering::SeqCst) || server.rejected.load(Ordering::SeqCst)
+            });
+            assert!(!connected());
+        }
+    }
+}

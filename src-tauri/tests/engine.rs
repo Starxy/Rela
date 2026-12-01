@@ -1,0 +1,148 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rela::{
+    config::{Settings, merge, store::Secret},
+    engine::{cli_rpc::*, toml_gen::*, *},
+    platform::PlatformOps,
+    protocol::{Result, STORAGE},
+};
+use std::sync::Mutex;
+fn profile() -> Profile {
+    let s = Settings::default();
+    Profile::new(
+        &s,
+        &merge(&s, None),
+        Secret::parse(&STANDARD.encode([1u8; 32])).unwrap(),
+    )
+}
+#[test]
+fn credential_profile_uses_rfc7748_public_key_and_no_shared_password() {
+    let bytes = |s: &str| {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let secret = STANDARD.encode(bytes(
+        "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+    ));
+    assert_eq!(
+        public_key(&secret).unwrap(),
+        STANDARD.encode(bytes(
+            "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+        ))
+    );
+    let p = profile();
+    let text = p.render().unwrap();
+    let value: toml::Table = toml::from_str(&text).unwrap();
+    assert_eq!(value["instance_id"].as_str(), Some(INSTANCE));
+    assert!(!text.contains("network_secret"));
+    assert_eq!(value["flags"]["dev_name"].as_str(), Some("Rela"));
+}
+#[test]
+fn connected_requires_every_signal_and_never_exposes_the_node_config() {
+    let mut node: Node = serde_json::from_value(
+        serde_json::json!({"inst_id":INSTANCE,"config":"private key sentinel"}),
+    )
+    .unwrap();
+    let rows:Vec<Connector>=serde_json::from_str(r#"[{"url":{"url":"tcp://localhost:1"}},{"url":{"url":"a"},"status":"CONNECTED"},{"url":{"url":"b"},"status":0},{"url":{"url":"c"},"status":null},{"url":{"url":"d"},"status":"UNKNOWN"},{"url":{"url":""}}]"#).unwrap();
+    assert_eq!(rows.iter().filter(|r| r.connected()).count(), 3);
+    assert_eq!(stage(false, Some(&node), &rows, true).unwrap(), Stage::Idle);
+    assert_eq!(
+        stage(true, Some(&node), &rows[3..], true).unwrap(),
+        Stage::ConnectingPeer
+    );
+    assert_eq!(
+        stage(true, Some(&node), &rows, true).unwrap(),
+        Stage::AcquiringIp
+    );
+    node.ipv4_addr = "10.2.0.3/24".into();
+    assert_eq!(
+        stage(true, Some(&node), &rows, false).unwrap(),
+        Stage::WaitingTun
+    );
+    assert_eq!(
+        stage(true, Some(&node), &rows, true).unwrap(),
+        Stage::Connected
+    );
+    node.inst_id = "foreign".into();
+    assert_eq!(
+        stage(true, Some(&node), &rows, true).unwrap_err().code,
+        "service_conflict"
+    );
+}
+#[test]
+fn route_latency_uses_only_measured_rtt() {
+    let routes:Vec<Route>=serde_json::from_str(r#"[{"ipv4":"10.0.0.1","path_len":0},{"ipv4":"10.0.0.2","path_len":1,"next_hop_lat":0,"path_latency":999},{"ipv4":"10.0.0.3","path_len":1,"next_hop_lat":21.3},{"ipv4":"10.0.0.4","path_len":2,"proxy_cidrs":"192.168.1.0/24","next_hop_lat":3}]"#).unwrap();
+    let mut c = Connection::default();
+    metrics(&mut c, &routes, None, |_| {
+        panic!("direct RTT already available")
+    });
+    assert_eq!(c.target.unwrap().to_string(), "10.0.0.3");
+    assert_eq!(c.latency_ms, Some(21));
+    assert_eq!(c.method, Some("direct"));
+    metrics(
+        &mut c,
+        &routes,
+        Some("192.168.1.1".parse().unwrap()),
+        |_| Some(48),
+    );
+    assert_eq!(c.method, Some("relay"));
+    assert_eq!(c.latency_ms, Some(48));
+    metrics(&mut c, &routes[1..2], None, |_| None);
+    assert_eq!(c.latency_ms, None);
+}
+struct Fake {
+    meta: Mutex<Option<Deployment>>,
+    calls: Mutex<Vec<&'static str>>,
+}
+impl PlatformOps for Fake {
+    fn protect(&self, _: &[u8]) -> Result<Vec<u8>> {
+        Err(STORAGE)
+    }
+    fn unprotect(&self, _: &[u8]) -> Result<Vec<u8>> {
+        Err(STORAGE)
+    }
+    fn service_state(&self) -> Result<ServiceState> {
+        Ok(ServiceState::Stopped)
+    }
+    fn user_sid(&self) -> Result<String> {
+        Ok("test-user".into())
+    }
+    fn deployed(&self) -> Result<Option<Deployment>> {
+        Ok(self.meta.lock().unwrap().clone())
+    }
+    fn deploy(&self, p: &Profile) -> Result<()> {
+        self.calls.lock().unwrap().push("consent");
+        *self.meta.lock().unwrap() = Some(Deployment::desired(p, self.user_sid()?)?);
+        Ok(())
+    }
+    fn start_service(&self) -> Result<()> {
+        self.calls.lock().unwrap().push("start");
+        Ok(())
+    }
+}
+#[test]
+fn only_manual_first_use_or_a_changed_profile_can_elevate() {
+    let fake = Fake {
+        meta: Mutex::default(),
+        calls: Mutex::default(),
+    };
+    let mut p = profile();
+    assert!(activate(&fake, &p, false, |_| {}, || true).is_err());
+    assert!(fake.calls.lock().unwrap().is_empty());
+    activate(&fake, &p, true, |_| {}, || true).unwrap();
+    activate(&fake, &p, false, |_| {}, || true).unwrap();
+    p.device_name.push('2');
+    activate(&fake, &p, true, |_| {}, || true).unwrap();
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        ["consent", "start", "start", "consent", "start"]
+    );
+    fake.meta
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .authorized_user_sid = "other".into();
+    assert!(activate(&fake, &p, false, |_| {}, || true).is_err());
+}
