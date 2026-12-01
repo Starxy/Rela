@@ -91,6 +91,13 @@ impl Store {
         cache.manifest.validate().ok()?;
         Some(cache)
     }
+    pub fn write_settings(&self, settings: &Settings) -> Result<()> {
+        settings.validate()?;
+        atomic(
+            &self.directory.join("settings.json"),
+            &serde_json::to_vec_pretty(settings).map_err(|_| INVALID)?,
+        )
+    }
     pub fn write_cache(&self, cache: &Cache) -> Result<()> {
         cache.manifest.validate()?;
         atomic(
@@ -146,10 +153,7 @@ impl Store {
         {
             return Err(NETWORK_KEY);
         }
-        let result = atomic(
-            &self.directory.join("settings.json"),
-            &serde_json::to_vec_pretty(settings).map_err(|_| INVALID)?,
-        );
+        let result = self.write_settings(settings);
         if result.is_err() && changed {
             if let Some(bytes) = old {
                 atomic(&path, &bytes)?

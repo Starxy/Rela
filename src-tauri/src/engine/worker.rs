@@ -114,16 +114,21 @@ fn run(app: AppHandle, rx: Receiver<(u64, Action)>) {
         let outcome = (|| -> Result<()> {
             match action {
                 Action::Quit | Action::Disconnect | Action::Uninstall => {
+                    if action == Action::Quit {
+                        return super::quit_session(p, || app.exit(0));
+                    }
                     if action == Action::Uninstall {
-                        p.uninstall()?
+                        p.uninstall()?;
+                        p.set_autostart(false)?;
+                        let mut d = state.lock();
+                        d.snapshot.settings.launch_at_login = false;
+                        state.store.write_settings(&d.snapshot.settings)?;
+                        publish(&app, &mut d);
                     } else {
                         p.stop_service()?
                     }
                     active_peers.clear();
                     update(&app, id, Connection::default());
-                    if action == Action::Quit {
-                        app.exit(0)
-                    }
                     return Ok(());
                 }
                 Action::Connect | Action::Auto | Action::Reconnect => {
@@ -156,6 +161,16 @@ fn run(app: AppHandle, rx: Receiver<(u64, Action)>) {
                         },
                         || active(&app, id),
                     )?;
+                    {
+                        let mut d = state.lock();
+                        d.snapshot.pending_changes = d.snapshot.effective.network
+                            != profile.network
+                            || d.snapshot.effective.peers != profile.peers
+                            || d.snapshot.settings.device_name != profile.device_name
+                            || d.snapshot.settings.private_mode != profile.private_mode
+                            || d.snapshot.settings.disable_p2p != profile.disable_p2p;
+                        d.active_network = Some(profile.network);
+                    }
                     active_peers = profile.peers;
                     since = Instant::now();
                 }
@@ -166,6 +181,28 @@ fn run(app: AppHandle, rx: Receiver<(u64, Action)>) {
             }
             let gateway = state.lock().snapshot.settings.gateway_ip;
             let mut connection = observe::read(p, gateway)?.connection;
+            if stage == Stage::Failed && action == Action::Focus && connection.stage == Stage::Idle
+            {
+                return Ok(());
+            }
+            if connection.stage == Stage::Connected {
+                let mut d = state.lock();
+                if d.active_network.is_none() {
+                    // Adopt a still-running service only if its protected deployment matches this profile.
+                    if let Some(key) = state.store.credential()? {
+                        let e = &d.snapshot.effective;
+                        let profile = Profile::new(&d.snapshot.settings, e, key.credential_secret);
+                        if key.network_name == e.network
+                            && p.deployed()?
+                                == Some(super::Deployment::desired(&profile, p.user_sid()?)?)
+                        {
+                            active_peers = profile.peers;
+                            d.active_network = Some(profile.network);
+                        }
+                    }
+                    d.snapshot.pending_changes = d.active_network.is_none();
+                }
+            }
             if connection.stage == Stage::Idle && stage.transitioning() {
                 return Err(AppError::new(
                     "service_stopped",

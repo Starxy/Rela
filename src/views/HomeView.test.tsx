@@ -1,0 +1,123 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { HomeView } from './HomeView'
+import { OnboardingView } from './OnboardingView'
+import { ResourcesView } from './ResourcesView'
+import { api } from '../services/actions'
+import type { Snapshot } from '../types/protocol'
+
+vi.mock('../services/actions', () => ({
+  api: {
+    copy: vi.fn(),
+    disconnect: vi.fn(),
+    connect: vi.fn(),
+    reconnect: vi.fn(),
+    onboard: vi.fn(),
+    paste: vi.fn(),
+    open: vi.fn(),
+    probe: vi.fn(),
+  },
+}))
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+const data: Snapshot = {
+  resources_ready: false,
+  revision: 1,
+  connection: {
+    stage: 'idle',
+    virtual_ip: null,
+    target: null,
+    latency_ms: null,
+    method: null,
+    gateway_online: null,
+    error: null,
+    active_peers: [],
+  },
+  settings: {
+    schema_version: 1,
+    device_name: 'DESK-2',
+    launch_at_login: false,
+    auto_connect: false,
+    network_override: null,
+    peers_override: null,
+    private_mode: true,
+    disable_p2p: true,
+    gateway_ip: null,
+    custom_resources_url: null,
+    ignored_release_version: null,
+  },
+  default_network: 'lab201',
+  default_peers: [],
+  effective: { network: 'lab201', peers: [], resources: [] },
+  has_credential: false,
+  credential_error: null,
+  synced_at: null,
+  manifest_version: null,
+  sync_status: '等待同步',
+  pending_changes: false,
+  availability: {},
+  probing: false,
+  version: '0.2.0',
+  engine_version: '2.7.1',
+}
+const run = async (job: () => Promise<unknown>) => {
+  await job()
+}
+test('首次引导离线可用，从剪贴板校验并一步保存连接', async () => {
+  const key = btoa('k'.repeat(32))
+  vi.mocked(api.paste).mockResolvedValue(key)
+  render(<OnboardingView data={data} run={run} />)
+  expect((screen.getByLabelText('设备名称') as HTMLInputElement).value).toBe('DESK-2')
+  expect(document.querySelector('details')?.open).toBe(false)
+  fireEvent.change(screen.getByLabelText(/连接凭据/), { target: { value: 'invalid' } })
+  expect(screen.getByText(/凭据格式不正确/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '从剪贴板粘贴' }))
+  await vi.waitFor(() => expect((screen.getByLabelText(/连接凭据/) as HTMLInputElement).value).toBe(key))
+  fireEvent.click(screen.getByRole('button', { name: '保存并立即连接' }))
+  expect(api.onboard).toHaveBeenCalledWith(key, 'DESK-2', null, null)
+})
+test('等待虚拟网卡时能取消，真实连接后能复制 IP', async () => {
+  const view = render(
+    <HomeView
+      data={{ ...data, connection: { ...data.connection, stage: 'waiting_tun' } }}
+      go={vi.fn()}
+      run={run}
+    />,
+  )
+  expect(screen.getByText(/正在等待虚拟网卡就绪/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '取消连接' }))
+  expect(api.disconnect).toHaveBeenCalledOnce()
+  view.rerender(
+    <HomeView
+      data={{ ...data, connection: { ...data.connection, stage: 'connected', virtual_ip: '10.20.1.4' } }}
+      go={vi.fn()}
+      run={run}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: '10.20.1.4' }))
+  expect(api.copy).toHaveBeenCalledWith('10.20.1.4')
+})
+test('未连接的资源可按描述筛选并复制地址', () => {
+  const resources = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    name: 'Host ' + i,
+    description: 'Room ' + i,
+    kind: 'ssh' as const,
+    address: '::1',
+    port: 22,
+  }))
+  render(
+    <ResourcesView
+      data={{ ...data, effective: { ...data.effective, resources } }}
+      back={vi.fn()}
+      run={run}
+    />,
+  )
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Room 6' } })
+  expect(screen.queryByText('Host 0')).toBeNull()
+  expect(screen.getByText('打开').closest('button')!.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '复制 Host 6 地址' }))
+  expect(api.copy).toHaveBeenCalledWith('[::1]:22')
+})

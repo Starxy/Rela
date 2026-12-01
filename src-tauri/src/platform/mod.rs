@@ -19,6 +19,24 @@ mod macos;
 pub use macos::MacOs as Native;
 
 pub trait PlatformOps: Send + Sync {
+    fn autostart(&self) -> Result<bool> {
+        Err(UNSUPPORTED)
+    }
+    fn set_autostart(&self, _: bool) -> Result<()> {
+        Err(UNSUPPORTED)
+    }
+    fn clipboard_read(&self) -> Result<String> {
+        Err(UNSUPPORTED)
+    }
+    fn clipboard_write(&self, _: &str) -> Result<()> {
+        Err(UNSUPPORTED)
+    }
+    fn open_resource(&self, _: &crate::config::schema::Resource) -> Result<()> {
+        Err(UNSUPPORTED)
+    }
+    fn open_web(&self, _: &str) -> Result<()> {
+        Err(UNSUPPORTED)
+    }
     fn user_sid(&self) -> Result<String> {
         Err(UNSUPPORTED)
     }

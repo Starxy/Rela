@@ -1,7 +1,9 @@
+mod autostart;
 mod deploy;
 mod dpapi;
 mod elevate;
 mod net;
+mod open;
 mod scm;
 #[cfg(test)]
 mod scm_tests;
@@ -16,6 +18,28 @@ use std::net::Ipv4Addr;
 #[derive(Default)]
 pub struct Windows;
 impl super::PlatformOps for Windows {
+    fn autostart(&self) -> Result<bool> {
+        autostart::read()
+    }
+    fn set_autostart(&self, enabled: bool) -> Result<()> {
+        autostart::set(enabled)
+    }
+    fn clipboard_read(&self) -> Result<String> {
+        clipboard_win::get_clipboard_string().map_err(|_| {
+            crate::protocol::AppError::new("clipboard_read", "无法读取剪贴板文本，请手动粘贴。")
+        })
+    }
+    fn clipboard_write(&self, text: &str) -> Result<()> {
+        clipboard_win::set_clipboard_string(text).map_err(|_| {
+            crate::protocol::AppError::new("clipboard_write", "剪贴板正被占用，请重试。")
+        })
+    }
+    fn open_web(&self, url: &str) -> Result<()> {
+        open::open_web(url)
+    }
+    fn open_resource(&self, resource: &crate::config::schema::Resource) -> Result<()> {
+        open::open_resource(resource)
+    }
     fn user_sid(&self) -> Result<String> {
         security::current_user_sid()
     }

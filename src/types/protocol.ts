@@ -20,6 +20,13 @@ export interface Resource {
   description: string
 }
 export interface Snapshot {
+  connection: Connection
+  availability: Record<string, boolean>
+  probing: boolean
+  resources_ready: boolean
+  pending_changes: boolean
+  version: string
+  engine_version: string
   revision: number
   settings: Settings
   effective: { network: string; peers: string[]; resources: Resource[] }
@@ -30,4 +37,24 @@ export interface Snapshot {
   synced_at: string | null
   manifest_version: number | null
   sync_status: string
+}
+export type Stage =
+  | 'idle'
+  | 'deploying'
+  | 'starting'
+  | 'connecting_peer'
+  | 'acquiring_ip'
+  | 'waiting_tun'
+  | 'connected'
+  | 'stopping'
+  | 'failed'
+export interface Connection {
+  stage: Stage
+  virtual_ip: string | null
+  target: string | null
+  latency_ms: number | null
+  method: 'direct' | 'relay' | null
+  gateway_online: boolean | null
+  error: { code: string; message: string } | null
+  active_peers: string[]
 }

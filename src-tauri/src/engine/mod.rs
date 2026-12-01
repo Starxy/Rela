@@ -21,6 +21,11 @@ pub enum ServiceState {
     Running,
     Stopping,
 }
+pub fn quit_session(p: &dyn PlatformOps, exit: impl FnOnce()) -> Result<()> {
+    p.stop_service()?;
+    exit();
+    Ok(())
+}
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Deployment {

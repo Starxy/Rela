@@ -15,6 +15,12 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, Serialize)]
 pub struct Snapshot {
+    pub resources_ready: bool,
+    pub version: &'static str,
+    pub engine_version: String,
+    pub pending_changes: bool,
+    pub availability: std::collections::BTreeMap<String, bool>,
+    pub probing: bool,
     pub connection: crate::engine::cli_rpc::Connection,
     pub revision: u64,
     pub settings: Settings,
@@ -28,10 +34,17 @@ pub struct Snapshot {
     pub sync_status: String,
 }
 pub struct Data {
+    pub active_network: Option<String>,
+    pub probe_epoch: u64,
+    probe_key: Option<(
+        Option<std::net::Ipv4Addr>,
+        Vec<crate::config::schema::Resource>,
+    )>,
     pub snapshot: Snapshot,
     pub cache: Option<Cache>,
 }
 pub struct Backend {
+    pub probe_lock: tokio::sync::Mutex<()>,
     pub paths: Paths,
     pub store: Store,
     pub data: Mutex<Data>,
@@ -39,11 +52,21 @@ pub struct Backend {
 }
 impl Backend {
     pub fn load(paths: Paths) -> Result<Self> {
+        Self::with_platform(paths, Arc::new(Native))
+    }
+    pub fn with_platform(
+        paths: Paths,
+        platform: Arc<dyn crate::platform::PlatformOps>,
+    ) -> Result<Self> {
         let store = Store {
             directory: paths.config.clone(),
-            platform: Arc::new(Native),
+            platform,
         };
-        let settings = store.settings()?;
+        let mut settings = store.settings()?;
+        settings.launch_at_login = store
+            .platform
+            .autostart()
+            .unwrap_or(settings.launch_at_login);
         let cache = store.cache();
         let effective = merge(&settings, cache.as_ref());
         let defaults = merge(&Settings::default(), cache.as_ref());
@@ -54,6 +77,12 @@ impl Backend {
             .and_then(|k| k.as_ref())
             .is_some_and(|c| c.network_name == effective.network);
         let snapshot = Snapshot {
+            resources_ready: false,
+            version: env!("CARGO_PKG_VERSION"),
+            engine_version: crate::engine::assets::LOCK.version.clone(),
+            pending_changes: false,
+            availability: Default::default(),
+            probing: false,
             connection: Default::default(),
             revision: 0,
             settings,
@@ -69,7 +98,14 @@ impl Backend {
         Ok(Self {
             paths,
             store,
-            data: Mutex::new(Data { snapshot, cache }),
+            data: Mutex::new(Data {
+                snapshot,
+                cache,
+                active_network: None,
+                probe_epoch: 0,
+                probe_key: None,
+            }),
+            probe_lock: Default::default(),
             syncing: Mutex::new(()),
         })
     }
@@ -79,7 +115,19 @@ impl Backend {
     pub fn refresh(&self, data: &mut Data) -> Result<()> {
         let s = &mut data.snapshot;
         s.settings = self.store.settings()?;
+        s.settings.launch_at_login = self
+            .store
+            .platform
+            .autostart()
+            .unwrap_or(s.settings.launch_at_login);
+        let previous_network = s.effective.network.clone();
+        let previous_peers = s.effective.peers.clone();
         s.effective = merge(&s.settings, data.cache.as_ref());
+        if s.connection.stage == crate::engine::cli_rpc::Stage::Connected
+            && (previous_network != s.effective.network || previous_peers != s.effective.peers)
+        {
+            s.pending_changes = true;
+        }
         let defaults = merge(&Settings::default(), data.cache.as_ref());
         s.default_network = defaults.network;
         s.default_peers = defaults.peers;
@@ -96,7 +144,33 @@ impl Backend {
     }
 }
 pub fn publish(app: &AppHandle, data: &mut Data) {
+    use crate::engine::cli_rpc::Stage;
+    let connected = data.snapshot.connection.stage == Stage::Connected;
+    if data.snapshot.connection.stage == Stage::Idle {
+        data.snapshot.pending_changes = false;
+        data.active_network = None;
+    }
+    data.snapshot.resources_ready =
+        connected && data.active_network.as_ref() == Some(&data.snapshot.effective.network);
+    let next = data.snapshot.resources_ready.then(|| {
+        (
+            data.snapshot.connection.virtual_ip,
+            data.snapshot.effective.resources.clone(),
+        )
+    });
+    if data.probe_key != next {
+        data.probe_key = next;
+        data.probe_epoch += 1;
+        data.snapshot.availability.clear();
+        if data.snapshot.resources_ready && !data.snapshot.effective.resources.is_empty() {
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::resources::refresh(&handle).await;
+            });
+        }
+    }
     data.snapshot.revision += 1;
+    crate::tray::refresh(app, &data.snapshot);
     let _ = app.emit("rela://state-changed", &data.snapshot);
 }
 pub fn sync(app: &AppHandle) -> Result<()> {
