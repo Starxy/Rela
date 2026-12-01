@@ -8,6 +8,7 @@ default-run = "rela"
 tauri-build = "2"
 
 [dependencies]
+semver = "1"
 ipnet = "2"
 sha2 = "0.10"
 toml = "1"

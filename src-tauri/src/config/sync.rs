@@ -14,6 +14,7 @@ pub const MIRROR: &str = "https://cdn.jsdelivr.net/gh/Starxy/Rela@main/resources
 pub const OFFICIAL: &str =
     "https://raw.githubusercontent.com/Starxy/Rela/refs/heads/main/resources.json";
 pub enum Response {
+    Missing,
     Unchanged,
     Bytes(Vec<u8>, Option<String>),
 }
@@ -39,6 +40,9 @@ impl Fetch for Http {
             req = req.header(IF_NONE_MATCH, tag);
         }
         let res = req.send().map_err(|_| SYNC)?;
+        if res.status().as_u16() == 404 {
+            return Ok(Response::Missing);
+        }
         if res.status().as_u16() == 304 {
             return Ok(Response::Unchanged);
         }

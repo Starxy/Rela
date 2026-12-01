@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { Settings, Snapshot } from '../types/protocol'
+import type { DiagnosticReport, Release, Settings, Snapshot } from '../types/protocol'
 export const api = {
+  diagnose: () => invoke<DiagnosticReport>('run_diagnostics'),
+  copyReport: (generatedAt: string) => invoke<void>('copy_diagnostics', { generatedAt }),
+  exportReport: (generatedAt: string) => invoke<string>('export_diagnostics', { generatedAt }),
+  checkUpdate: () => invoke<Release | null>('check_update'),
+  ignore: (version: string) => invoke<void>('ignore_update', { version }),
+  release: (version: string) => invoke<void>('open_release_page', { version }),
   connect: () => invoke<void>('connect'),
   disconnect: () => invoke<void>('disconnect'),
   reconnect: () => invoke<void>('reconnect'),

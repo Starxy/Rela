@@ -23,6 +23,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 const data: Snapshot = {
+  update: null,
   resources_ready: false,
   revision: 1,
   connection: {

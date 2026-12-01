@@ -1,6 +1,7 @@
 use tauri::Manager;
 mod commands;
 pub mod config;
+pub mod diagnostics;
 pub mod engine;
 pub mod paths;
 pub mod platform;
@@ -9,6 +10,7 @@ pub mod resources;
 pub mod settings;
 pub mod state;
 mod tray;
+pub mod updater;
 
 pub fn run() {
     tauri::Builder::default()
@@ -37,6 +39,10 @@ pub fn run() {
                 let _ = engine::worker::submit(app.handle(), engine::worker::Action::Auto);
             }
             let handle = app.handle().clone();
+            let updater = handle.clone();
+            std::thread::spawn(move || {
+                let _ = updater::check(&updater);
+            });
             std::thread::spawn(move || {
                 let _ = state::sync(&handle);
             });
@@ -72,7 +78,13 @@ pub fn run() {
             commands::open_resource,
             commands::paste_credential,
             commands::copy_text,
-            commands::uninstall_service
+            commands::uninstall_service,
+            commands::run_diagnostics,
+            commands::copy_diagnostics,
+            commands::export_diagnostics,
+            commands::check_update,
+            commands::ignore_update,
+            commands::open_release_page
         ])
         .run(tauri::generate_context!())
         .expect("无法启动 Rela");

@@ -82,3 +82,48 @@ pub fn copy_text(app: AppHandle, text: String) -> Result<()> {
 pub fn uninstall_service(app: AppHandle) -> Result<()> {
     submit(&app, Action::Uninstall)
 }
+#[tauri::command]
+pub async fn run_diagnostics(app: AppHandle) -> Result<crate::diagnostics::Report> {
+    tauri::async_runtime::spawn_blocking(move || crate::diagnostics::inspect(&app))
+        .await
+        .map_err(|_| STORAGE)
+}
+fn last_report(state: &Backend, generated_at: Option<&str>) -> Result<crate::diagnostics::Report> {
+    state
+        .lock()
+        .last_report
+        .as_ref()
+        .filter(|r| generated_at.is_none_or(|at| r.generated_at == at))
+        .cloned()
+        .ok_or(crate::protocol::AppError::new(
+            "diagnostic_expired",
+            "请重新检测以获取最新报告。",
+        ))
+}
+#[tauri::command]
+pub fn copy_diagnostics(state: State<'_, Backend>, generated_at: Option<String>) -> Result<()> {
+    let report = last_report(&state, generated_at.as_deref())?;
+    state.store.platform.clipboard_write(&report.summary())
+}
+#[tauri::command]
+pub fn export_diagnostics(
+    state: State<'_, Backend>,
+    generated_at: Option<String>,
+) -> Result<String> {
+    let report = last_report(&state, generated_at.as_deref())?;
+    crate::diagnostics::export(&state.paths.logs, &report)
+}
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Result<Option<crate::updater::Release>> {
+    tauri::async_runtime::spawn_blocking(move || crate::updater::check(&app))
+        .await
+        .map_err(|_| STORAGE)?
+}
+#[tauri::command]
+pub fn ignore_update(app: AppHandle, version: String) -> Result<()> {
+    crate::updater::ignore(&app, &version)
+}
+#[tauri::command]
+pub fn open_release_page(app: AppHandle, version: String) -> Result<()> {
+    crate::updater::open(&app, &version)
+}

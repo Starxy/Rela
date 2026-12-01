@@ -5,6 +5,7 @@ import { OnboardingView } from './views/OnboardingView'
 import { HomeView, phases, type View } from './views/HomeView'
 import { ResourcesView } from './views/ResourcesView'
 import { SettingsView } from './views/SettingsView'
+import { DiagnosticsView } from './views/DiagnosticsView'
 import { Page, useActions } from './views/shared'
 import { api } from './services/actions'
 import logo from '../assets/rela.svg'
@@ -40,9 +41,10 @@ export function App() {
     content = <OnboardingView data={data} run={run} onSaved={back} />
   else if (view === 'resources') content = <ResourcesView data={data} back={back} run={run} />
   else if (view === 'settings') content = <SettingsView data={data} back={back} run={run} />
-  else if (view === 'details' || view === 'diagnostics')
+  else if (view === 'diagnostics') content = <DiagnosticsView back={back} run={run} />
+  else if (view === 'details')
     content = (
-      <Page title={view === 'details' ? '连接详情' : '连接诊断'} back={back}>
+      <Page title="连接详情" back={back}>
         <dl className="facts">
           {Object.entries({
             当前状态: data.connection.error?.message || phases[data.connection.stage],

@@ -20,6 +20,7 @@ export interface Resource {
   description: string
 }
 export interface Snapshot {
+  update: Release | null
   connection: Connection
   availability: Record<string, boolean>
   probing: boolean
@@ -57,4 +58,13 @@ export interface Connection {
   gateway_online: boolean | null
   error: { code: string; message: string } | null
   active_peers: string[]
+}
+export interface Release {
+  version: string
+  tag: string
+}
+export interface DiagnosticReport {
+  generated_at: string
+  version: string
+  checks: { title: string; status: string; detail: string }[]
 }

@@ -52,6 +52,17 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View) => v
           <SettingsIcon />
         </button>
       </header>
+      {data.update && (
+        <aside className="inline-note release-note">
+          <span>Rela {data.update.version} 已发布</span>
+          <button className="text" onClick={() => void run(() => api.release(data.update!.version))}>
+            前往下载
+          </button>
+          <button className="text" onClick={() => void run(() => api.ignore(data.update!.version))}>
+            忽略
+          </button>
+        </aside>
+      )}
       <div className={'control ' + (on ? 'online' : pending ? 'pending' : c.stage)}>
         <button
           className="power"

@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, Serialize)]
 pub struct Snapshot {
+    pub update: Option<crate::updater::Release>,
     pub resources_ready: bool,
     pub version: &'static str,
     pub engine_version: String,
@@ -34,6 +35,8 @@ pub struct Snapshot {
     pub sync_status: String,
 }
 pub struct Data {
+    pub release: Option<crate::updater::Release>,
+    pub last_report: Option<crate::diagnostics::Report>,
     pub active_network: Option<String>,
     pub probe_epoch: u64,
     probe_key: Option<(
@@ -44,6 +47,8 @@ pub struct Data {
     pub cache: Option<Cache>,
 }
 pub struct Backend {
+    pub diagnosing: Mutex<()>,
+    pub checking: Mutex<()>,
     pub probe_lock: tokio::sync::Mutex<()>,
     pub paths: Paths,
     pub store: Store,
@@ -77,6 +82,7 @@ impl Backend {
             .and_then(|k| k.as_ref())
             .is_some_and(|c| c.network_name == effective.network);
         let snapshot = Snapshot {
+            update: None,
             resources_ready: false,
             version: env!("CARGO_PKG_VERSION"),
             engine_version: crate::engine::assets::LOCK.version.clone(),
@@ -99,6 +105,8 @@ impl Backend {
             paths,
             store,
             data: Mutex::new(Data {
+                release: None,
+                last_report: None,
                 snapshot,
                 cache,
                 active_network: None,
@@ -107,6 +115,8 @@ impl Backend {
             }),
             probe_lock: Default::default(),
             syncing: Mutex::new(()),
+            checking: Mutex::new(()),
+            diagnosing: Mutex::new(()),
         })
     }
     pub fn lock(&self) -> MutexGuard<'_, Data> {

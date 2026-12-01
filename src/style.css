@@ -1,4 +1,27 @@
 @import '@fontsource/barlow/600.css';
+.checks {
+  list-style: none;
+  padding: 0;
+}
+.checks li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.checks p,
+.export-path {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.release-note span {
+  flex: 1;
+}
+.update-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 :root {
   color-scheme: light dark;
   --paper: #f6f9f7;

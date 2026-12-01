@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { UpdateCheck } from './UpdateCheck'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../services/actions'
 import { validCredential } from '../services/credential'
@@ -169,6 +170,7 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
         <p>
           Rela {data.version} · EasyTier {data.engine_version}
         </p>
+        <UpdateCheck run={run} />
         <button className="text danger" onClick={() => setConfirm('uninstall')}>
           卸载本机网络服务
         </button>
