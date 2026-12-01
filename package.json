@@ -11,7 +11,9 @@
     "test": "vitest run",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "package:portable": "node scripts/package-portable.mjs",
+    "verify:packages": "node scripts/verify-packages.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.0",

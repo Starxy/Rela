@@ -48,7 +48,7 @@ pub fn latest(fetch: &dyn Fetch, current: &str) -> Result<Option<Release>> {
                     tag: r.tag_name,
                 }));
             }
-            Ok(Response::Missing) if url == API => return Ok(None),
+            Ok(Response::Missing) => return Ok(None),
             _ => (),
         }
     }

@@ -141,13 +141,19 @@ fn launch(mode: &str, request: Option<&Path>) -> Result<()> {
 }
 pub fn entry(args: &[std::ffi::OsString]) -> Option<Result<()>> {
     let mode = args.first()?.to_str()?;
-    if !matches!(mode, "--elevate-deploy" | "--elevate-uninstall") {
+    if !matches!(
+        mode,
+        "--elevate-deploy" | "--elevate-uninstall" | "--installer-stop" | "--installer-uninstall"
+    ) {
         return None;
     }
     if unsafe { IsUserAnAdmin() } == 0 {
         return Some(Err(FAILED));
     }
     Some(match (mode, args.len()) {
+        ("--installer-stop", 1) => super::scm::stop(),
+        ("--installer-uninstall", 2) => deploy::uninstall()
+            .and_then(|()| super::autostart::remove_installed(Path::new(&args[1]))),
         ("--elevate-uninstall", 1) => deploy::uninstall(),
         ("--elevate-deploy", 2) => apply(Path::new(&args[1])),
         _ => Err(FAILED),

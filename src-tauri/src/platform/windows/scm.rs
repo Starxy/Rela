@@ -193,7 +193,7 @@ pub(super) fn service_command_matches(binary: &str, expected: &Path) -> bool {
         && args[8] == "--no-listener"
 }
 
-fn path_argument_matches(value: &str, expected: &Path) -> bool {
+pub(super) fn path_argument_matches(value: &str, expected: &Path) -> bool {
     // std::fs::canonicalize in the official CLI emits extended-length local paths.
     let value = value.strip_prefix(r"\\?\").unwrap_or(value);
     value.eq_ignore_ascii_case(&expected.to_string_lossy())

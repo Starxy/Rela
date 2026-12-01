@@ -1,10 +1,57 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rela", "version": "0.2.0", "identifier": "com.starxy.rela",
-  "build": { "beforeDevCommand": "npm run dev", "devUrl": "http://localhost:1420", "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
-  "app": {
-    "windows": [{ "label": "main", "title": "Rela", "width": 400, "height": 580, "center": true, "resizable": false, "maximizable": false, "create": false }],
-    "security": { "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'" }
+  "productName": "Rela",
+  "version": "0.2.0",
+  "identifier": "com.starxy.rela",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
   },
-  "bundle": { "active": true, "targets": ["nsis"], "icon": ["../assets/icons/32x32.png","../assets/icons/128x128.png","../assets/icons/128x128@2x.png","../assets/icons/icon.png","../assets/icons/icon.icns","../assets/icons/icon.ico"] }
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Rela",
+        "width": 400,
+        "height": 580,
+        "center": true,
+        "resizable": false,
+        "maximizable": false,
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "../assets/icons/32x32.png",
+      "../assets/icons/128x128.png",
+      "../assets/icons/128x128@2x.png",
+      "../assets/icons/icon.png",
+      "../assets/icons/icon.icns",
+      "../assets/icons/icon.ico"
+    ],
+    "resources": {
+      "binaries/easytier/easytier-core.exe": "engine/easytier-core.exe",
+      "binaries/easytier/easytier-cli.exe": "engine/easytier-cli.exe",
+      "binaries/easytier/wintun.dll": "engine/wintun.dll",
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../third-party-licenses/": "third-party-licenses/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "installer/hooks.nsh",
+        "languages": ["SimpChinese", "English"],
+        "installerIcon": "../assets/icons/icon.ico",
+        "uninstallerIcon": "../assets/icons/icon.ico"
+      }
+    }
+  }
 }

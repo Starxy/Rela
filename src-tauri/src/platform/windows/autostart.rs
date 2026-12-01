@@ -25,6 +25,36 @@ pub fn read() -> Result<bool> {
         Err(_) => Err(ERROR),
     }
 }
+// An over-the-shoulder UAC prompt can run the uninstaller under a different
+// administrator account. Match the installed executable in the loaded user hives.
+pub fn remove_installed(exe: &std::path::Path) -> Result<()> {
+    if !exe.is_absolute() {
+        return Err(ERROR);
+    }
+    let expected = format!("\"{}\" --minimized", exe.display());
+    let users = RegKey::predef(winreg::enums::HKEY_USERS);
+    for name in users.enum_keys() {
+        let sid = name.map_err(|_| ERROR)?;
+        if !sid.starts_with("S-1-") || sid.ends_with("_Classes") {
+            continue;
+        }
+        let key = match users.open_subkey_with_flags(format!(r"{sid}\{RUN}"), KEY_READ) {
+            Ok(key) => key,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(ERROR),
+        };
+        if key
+            .get_value::<String, _>("Rela")
+            .is_ok_and(|v| v.eq_ignore_ascii_case(&expected))
+        {
+            users
+                .open_subkey_with_flags(format!(r"{sid}\{RUN}"), KEY_SET_VALUE)
+                .and_then(|key| key.delete_value("Rela"))
+                .map_err(|_| ERROR)?;
+        }
+    }
+    Ok(())
+}
 pub fn set(enabled: bool) -> Result<()> {
     let hk = RegKey::predef(HKEY_CURRENT_USER);
     if enabled {

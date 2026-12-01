@@ -38,4 +38,4 @@ Rela 的 Windows x64 发行包随附 `easytier-core.exe`、`easytier-cli.exe` �
 
 ## 4. 应用层依赖说明
 
-Rela 前端（React / TypeScript / Vite）与后端（Tauri v2 / Rust）的直接及传递开源依赖在初始化新工程后分别由锁文件固定，并在首次正式发布前完成完整开源依赖清单与许可证核查。
+随包附有 Barlow 的 [SIL Open Font License](third-party-licenses/Barlow-OFL.txt)，以及 React、React DOM、Scheduler、Lucide 和 Tauri 前端 API 的[许可证文本](third-party-licenses/Frontend-LICENSES.txt)。应用依赖的精确版本记录在 `package-lock.json` 与 `Cargo.lock` 中。

@@ -4,7 +4,7 @@
 
 普通成员无需理解任何底层组网概念（Peer、P2P、TUN、路由表等），只需向管理员领取一次 `credential` 连接凭据，即可在宿舍、家中或出差时一键接入实验室网络，稳定访问 GPU 服务器（SSH）、内部 Web 服务与 NAS 存储。
 
-> **当前仓库状态**：已完成历史版本走查复盘与旧代码彻底清理，当前处于**从零重构的干净文档基线阶段**（保留品牌图标素材、第三方许可原文与线上生产清单 `resources.json`）。请按下方文档体系与实施路线图（M1 → M5）开始全新工程初始化与实现。
+当前实现为 **v0.2.0，面向 Windows 10/11 x64**。安装版适合固定使用的电脑，绿色版使用解压目录下的 `data/` 保存本机数据。实机验收进度见[路线图](docs/04-roadmap-and-acceptance.md)。
 
 ---
 
@@ -30,10 +30,28 @@
 
 ---
 
-## 当前仓库结构
+## 在 Windows x64 上构建
+
+准备 Node.js 22.12 或更高版本、Rust stable MSVC、Visual Studio C++ 构建工具与 Windows SDK、CMake、libclang、7-Zip、curl 和 Windows 自带的 tar。将 `7z` 和 `cmake` 加入 PATH。如果系统未安装 LLVM，可按 CI 配置安装 Python 的 `libclang==18.1.1` 并将 `LIBCLANG_PATH` 指向含 `libclang.dll` 的目录。
+
+```powershell
+npm ci
+npm run prepare:core
+npm run desktop:build
+npm run package:portable
+npm run verify:packages
+```
+
+`artifacts/` 包含安装器、绿色版和两者的 SHA-256 校验文件。绿色版 ZIP 内另有逐文件校验清单。日常开发可使用 `npm run desktop:dev`。本地测试与 CI 使用回环网络、临时目录和平台测试替身，真实服务安装、网卡和登录自启须在独立测试机上验收。
+
+## 仓库结构
 
 ```text
 Rela/
+├── src/                         # React 主窗口
+├── src-tauri/                   # Rust 后端、Windows 平台与安装器钩子
+├── scripts/                     # 引擎准备、绿色版打包与产物校验
+├── .github/workflows/ci.yml     # Windows 自动化验证
 ├── docs/                        # 重构基线需求、架构、复盘与验收文档
 ├── assets/                      # 保留的品牌 SVG 与多尺寸应用图标素材
 ├── third-party-licenses/        # EasyTier LGPL-3.0 / GPL-3.0 / Wintun 许可原文

@@ -41,7 +41,25 @@ impl Fetch for Http {
         }
         let res = req.send().map_err(|_| SYNC)?;
         if res.status().as_u16() == 404 {
-            return Ok(Response::Missing);
+            // A mirror may also serve its own HTML 404. Only GitHub's structured
+            // response means that the releases/latest endpoint has no release.
+            let mut body = Vec::new();
+            res.take(8193).read_to_end(&mut body).map_err(|_| SYNC)?;
+            #[derive(serde::Deserialize)]
+            struct GithubError {
+                message: String,
+                documentation_url: String,
+            }
+            let missing = body.len() <= 8192
+                && serde_json::from_slice::<GithubError>(&body).is_ok_and(|e| {
+                    e.message == "Not Found"
+                        && e.documentation_url.starts_with("https://docs.github.com/")
+                });
+            return if missing {
+                Ok(Response::Missing)
+            } else {
+                Err(SYNC)
+            };
         }
         if res.status().as_u16() == 304 {
             return Ok(Response::Unchanged);

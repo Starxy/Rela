@@ -203,6 +203,8 @@ effective_resources = if effective_network == (cache.network ?? BUILTIN_NETWORK)
 - `easytier-cli.exe`
 - `wintun.dll`
 
+v0.2.0 的构建校验发现，上游归档的 Core 和 CLI 均静态导入 `Packet.dll`。发行包从同一官方标签及锁文件编译这两个程序，保留默认功能中的全部项目，仅关闭 `faketcp`。Wintun 使用已校验官方归档内的原件。所选功能、来源与摘要记录在 `scripts/engine-source.json`，构建后检查 PE 导入、版本和三个组件的 SHA-256。
+
 ### 5.2 生成的 `core.toml` 规范
 
 ```toml

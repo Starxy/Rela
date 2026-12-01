@@ -28,7 +28,7 @@ flowchart LR
 ### M2 · EasyTier `v2.7.1` 引擎集成与 Windows 服务控制
 - **目标**：打通真实 EasyTier `v2.7.1` 资产准备、TOML 配置生成、轻量化 Windows 服务控制与 `v2.7` CLI protobuf JSON 状态解析。
 - **关键任务**：
-  1. 编写 `scripts/prepare-easytier.mjs`：直接从 EasyTier GitHub Release 下载 `easytier-windows-x86_64-v2.7.1.zip`，校验归档及单文件 SHA-256，**仅提取 `easytier-core.exe`、`easytier-cli.exe`、`wintun.dll`**。
+  1. 编写 `scripts/prepare-easytier.mjs`，校验官方 v2.7.1 发行归档和对应源码。v0.2.0 从源码关闭 `faketcp` 编译 Core 和 CLI，复用归档中的 Wintun。校验 PE 导入、版本与文件 SHA-256，只分发 `easytier-core.exe`、`easytier-cli.exe` 和 `wintun.dll`。
   2. 实现 `engine/toml_gen.rs`（Secure Mode `local_private_key` + X25519 公钥推导）与 `engine/cli_rpc.rs`（严格适配 2.7 protobuf JSON 省略 `status=0` 语义、丢弃 `node.config`、正确区分 `next_hop_lat` 与 `path_latency`）。
   3. 实现 `platform/windows.rs` 的服务控制：一次性 UAC Helper（`--elevate-deploy`）完成引擎部署、受保护 `core.toml`、`deployed.json`、服务注册（`--core-args`）与授予当前用户 SID 启停权限；日常连接/断开/退出断连在哈希一致时走普通权限 SCM 启停（0 次 UAC）；实现 `--elevate-uninstall` 一键卸载服务。
   4. 实现后端状态机循环与 `rela://state-changed` 事件推送机制。
@@ -73,9 +73,21 @@ flowchart LR
 
 ---
 
+### v0.2.0 本地自动化验收记录
+
+- [x] **M1** 临时目录覆盖安装版与绿色版路径、DPAPI 凭据读写、网络绑定、无缓存离线启动、多源回退与 ETag；覆盖节点后仍能更新资源。
+- [x] **M2** 打包用 Core 和 CLI 在回环高端口完成 `no_tun` 双节点握手。已签发凭据能取得节点状态与远端路由，随机凭据收到拒绝信号。测试还覆盖 X25519 向量、四项连接判定、延迟来源、服务归属和普通用户的 SCM 权限。
+- [x] **M3** 组件测试覆盖引导粘贴、连接中取消、复制 IP、资源搜索与复制。临时存储和平台替身验证自启写入回滚、凭据保护及先停服务再退出。绿色包在含中文与空格的目录启动，真实 WebView2 在离线环境显示 400 × 580 引导页；已核对明暗主界面、详情与设置入口。
+- [x] **M4** 在同一绿色包内运行五项诊断并导出到同级 `data/logs`。测试核对屏幕、摘要和导出文件的对应关系及敏感字段排除，覆盖稳定版比较、镜像回退、暂无公开版本和忽略记录持久化。
+- [x] **M5** 本地通过格式检查、Clippy、Rust 测试、ESLint、TypeScript、Vitest 和生产构建。对实际 NSIS 与 ZIP 逐文件核验，两包共享同一套引擎字节，ZIP 内外 SHA-256 清单通过。对应 Windows CI 配置见 [ci.yml](../.github/workflows/ci.yml)。
+
 ## 3. Windows 实机验收矩阵（交付门槛）
 
 正式发布前，须在独立干净的 Windows 10/11 x64 机器上逐项通过以下验收：
+
+建议用可还原的虚拟机，准备一份管理员签发的测试凭据，记下原有 EasyTier 服务与网络接口。先按 A、B 验证安装版的首连授权、无效凭据、取消授权及资源访问。连接后使用 `Get-NetIPAddress -InterfaceAlias Rela -AddressFamily IPv4` 对照首页 IP。
+
+按 C 分别验证日常重连、托盘退出和重新登录，使用 `Get-Service -Name RelaEasyTier` 观察服务状态。覆盖安装前记录配置与加密凭据的文件哈希，更新后核对保留情况。卸载后核对服务、ProgramData 引擎目录和当前用户的登录自启值。还原快照后再测试绿色版的应用内卸载及与原生 EasyTier 共存。
 
 ### A. 首次引导与弱网韧性
 - [ ] 在断网或屏蔽 `raw.githubusercontent.com` 的环境下首次打开安装版/绿色版，能够立即进入欢迎引导页（内置 `lab201` 默认线路），不卡死在“等待获取网络配置”。
@@ -102,4 +114,4 @@ flowchart LR
 ### D. 诊断、更新提示与分发合规
 - [ ] 连接诊断 5 项均反映真实状态；复制或导出的诊断摘要中完全不包含 `credential` 私钥或 TOML 原文。
 - [ ] 版本检查可正确识别 GitHub Release 更高版本并打开对应发布页，“忽略此版本”重启后生效。
-- [ ] 最终发布的安装包与绿色版 ZIP 均仅含 `easytier-core.exe`、`easytier-cli.exe`、`wintun.dll` 与对应许可文件，**确认不含 `Packet.dll`、`WinDivert64.sys` 或任何开发者本地敏感数据**。
+- [x] v0.2.0 本地生产安装包与绿色版 ZIP 的引擎目录均仅含 `easytier-core.exe`、`easytier-cli.exe`、`wintun.dll`，对应许可文件齐全。实际归档清单与来源文件的逐字节校验通过，未混入 `Packet.dll`、`WinDivert64.sys`、凭据或本地配置文件。

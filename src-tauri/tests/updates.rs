@@ -48,6 +48,11 @@ fn semver_mirror_fallback_and_persisted_ignore() {
             .is_none()
     );
     assert!(latest(&replies(vec![tag("../../other"), Err(SYNC)]), "0.2.0").is_err());
+    assert!(
+        latest(&replies(vec![Err(SYNC), Ok(Response::Missing)]), "0.2.0")
+            .unwrap()
+            .is_none()
+    );
     let tmp = tempfile::tempdir().unwrap();
     let store = Store {
         directory: tmp.path().into(),

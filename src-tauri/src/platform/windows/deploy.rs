@@ -139,12 +139,40 @@ fn check_tree(path: &Path) -> Result<()> {
 pub fn uninstall() -> Result<()> {
     let root = service_directory()?;
     if !root.try_exists().map_err(|_| STORAGE)? {
-        return scm::remove();
+        scm::remove()?;
+        return remove_work_directory(&root);
     }
     trusted(&root)?;
     let guard = lock(&root)?;
     check_tree(&root)?;
     scm::remove()?;
+    remove_work_directory(&root)?;
     drop(guard);
     fs::remove_dir_all(root).map_err(|_| STORAGE)
+}
+
+// EasyTier 2.7.1 records --service-work-dir separately from the SCM record.
+// Only the value owned by this service and its exact engine directory is ours.
+fn remove_work_directory(root: &Path) -> Result<()> {
+    use winreg::{
+        RegKey,
+        enums::{HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE},
+    };
+    let registry = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = match registry.open_subkey_with_flags(
+        r"SOFTWARE\EasyTier\Service\WorkDir",
+        KEY_QUERY_VALUE | KEY_SET_VALUE,
+    ) {
+        Ok(key) => key,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(STORAGE),
+    };
+    match key.get_value::<String, _>("RelaEasyTier") {
+        Ok(path) if scm::path_argument_matches(&path, &root.join("engine")) => {
+            key.delete_value("RelaEasyTier").map_err(|_| STORAGE)
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(STORAGE),
+    }
 }

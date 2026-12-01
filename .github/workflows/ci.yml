@@ -1,0 +1,55 @@
+name: Windows verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install build prerequisites
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          python -m pip install --disable-pip-version-check libclang==18.1.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $clangDir = python -c "import pathlib, clang; print(pathlib.Path(clang.__file__).parent / 'native')"
+          "LIBCLANG_PATH=$clangDir" >> $env:GITHUB_ENV
+          npm ci
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Lint frontend
+        run: npm run lint
+      - name: Check TypeScript
+        run: npx tsc --noEmit
+      - name: Test frontend
+        run: npm test
+      - name: Build frontend
+        run: npm run build
+      - name: Prepare verified EasyTier components
+        run: npm run prepare:core
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test Rust and isolated loopback handshake
+        run: cargo test --locked
+      - name: Build Windows installer
+        run: npm run desktop:build
+      - name: Build portable ZIP and SHA256SUMS
+        run: npm run package:portable
+      - name: Verify the contents of both packages
+        run: npm run verify:packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rela-windows-x64
+          path: artifacts/
+          if-no-files-found: error

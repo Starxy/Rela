@@ -17,6 +17,7 @@ use std::{
 struct Desktop {
     login: Mutex<bool>,
     running: Mutex<bool>,
+    stop_error: Option<rela::protocol::AppError>,
 }
 impl PlatformOps for Desktop {
     fn protect(&self, _: &[u8]) -> Result<Vec<u8>> {
@@ -40,9 +41,29 @@ impl PlatformOps for Desktop {
         })
     }
     fn stop_service(&self) -> Result<()> {
+        if let Some(error) = &self.stop_error {
+            return Err(error.clone());
+        }
         *self.running.lock().unwrap() = false;
         Ok(())
     }
+}
+#[test]
+fn quit_leaves_a_foreign_service_alone_and_keeps_the_gui_on_real_stop_failure() {
+    use std::cell::Cell;
+    let exited = Cell::new(false);
+    let foreign = Desktop {
+        running: Mutex::new(true),
+        stop_error: Some(rela::engine::cli_rpc::CONFLICT),
+        ..Default::default()
+    };
+    quit_session(&foreign, || exited.set(true)).unwrap();
+    assert!(exited.get() && *foreign.running.lock().unwrap());
+    let failed = Desktop {
+        stop_error: Some(STORAGE),
+        ..Default::default()
+    };
+    assert!(quit_session(&failed, || panic!("must wait for service shutdown")).is_err());
 }
 #[test]
 fn desktop_updates_are_persisted_and_failed_credential_write_rolls_back_login() {

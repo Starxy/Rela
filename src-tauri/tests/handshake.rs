@@ -5,7 +5,7 @@ use rela::{
     config::store::Secret,
     engine::{
         assets,
-        cli_rpc::{Connector, Node},
+        cli_rpc::{Connector, Node, Route, ipv4},
         process::query_at,
         toml_gen::{INSTANCE, Profile, public_key},
     },
@@ -153,7 +153,27 @@ fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
     drop(sockets);
     let network = format!("rela-test-{}", Uuid::new_v4());
     let private = key();
-    let mut manager:toml::Table=toml::from_str(&format!("instance_name='manager'\ninstance_id='{}'\ndhcp=false\nipv4='10.250.0.1'\nlisteners=['tcp://{}']\n[network_identity]\nnetwork_name='{network}'\nnetwork_secret='{}'\n[secure_mode]\nenabled=true\nlocal_private_key='{private}'\nlocal_public_key='{}'\n",Uuid::new_v4(),ports[0],key(),public_key(&private).unwrap())).unwrap();
+    let mut manager: toml::Table = toml::from_str(&format!(
+        r#"
+        instance_name = 'manager'
+        instance_id = '{}'
+        dhcp = false
+        ipv4 = '10.250.0.1'
+        listeners = ['tcp://{}']
+        [network_identity]
+        network_name = '{network}'
+        network_secret = '{}'
+        [secure_mode]
+        enabled = true
+        local_private_key = '{private}'
+        local_public_key = '{}'
+        "#,
+        Uuid::new_v4(),
+        ports[0],
+        key(),
+        public_key(&private).unwrap()
+    ))
+    .unwrap();
     manager.insert(
         "credential_file".into(),
         temp.path().join("issued.json").to_str().unwrap().into(),
@@ -197,12 +217,17 @@ fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
         };
         if attempt == 0 {
             wait(&mut client, connected);
-            assert_eq!(
-                query_at::<Node>(&dir, rpc, "rela", &["node"])
-                    .unwrap()
-                    .inst_id,
-                INSTANCE
-            );
+            let node = query_at::<Node>(&dir, rpc, "rela", &["node"]).unwrap();
+            assert_eq!(node.inst_id, INSTANCE);
+            assert_eq!(ipv4(&node.ipv4_addr), Some([10, 250, 0, 2].into()));
+            wait(&mut client, || {
+                query_at::<Vec<Route>>(&dir, rpc, "rela", &["route"]).is_ok_and(|rows| {
+                    rows.iter().any(|r| r.path_len == 0)
+                        && rows.iter().any(|r| {
+                            r.path_len == 1 && ipv4(&r.ipv4) == Some([10, 250, 0, 1].into())
+                        })
+                })
+            });
         } else {
             let rejected = client.rejected.clone();
             wait(&mut client, || {

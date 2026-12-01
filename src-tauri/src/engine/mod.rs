@@ -22,7 +22,12 @@ pub enum ServiceState {
     Stopping,
 }
 pub fn quit_session(p: &dyn PlatformOps, exit: impl FnOnce()) -> Result<()> {
-    p.stop_service()?;
+    match p.stop_service() {
+        Ok(()) => (),
+        // The SCM check refused to touch another program's same-name service.
+        Err(error) if error == cli_rpc::CONFLICT => (),
+        Err(error) => return Err(error),
+    }
     exit();
     Ok(())
 }
