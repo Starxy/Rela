@@ -1,26 +1,30 @@
+# Dependencies & build artifacts
 node_modules/
 dist/
 target/
 *.tsbuildinfo
+
+# Tauri generated files & local downloaded engine binaries
 src-tauri/gen/
-src-tauri/icons/*
-!src-tauri/icons/32x32.png
-!src-tauri/icons/128x128.png
-!src-tauri/icons/128x128@2x.png
-!src-tauri/icons/icon.png
-!src-tauri/icons/icon.ico
-!src-tauri/icons/icon.icns
-src-tauri/binaries/*
-!src-tauri/binaries/README.md
+src-tauri/binaries/
+
+# Logs & test outputs
 *.log
+coverage/
+test-results/
+playwright-report/
+
+# Local environment & secret files
 .env
 .env.*
 !.env.example
-.DS_Store
+*.local
+*.local.json
+*.local.toml
+*.dat
+
+# IDE & OS metadata
 .idea/
-.vscode/*
-!.vscode/extensions.json
-test-results/
-playwright-report/
-config/network.local.json
-config/credential.local.dat
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,37 +1,41 @@
-# Third-party runtime notices
+# 第三方运行时组件与许可说明（Third-Party Notices）
 
-Rela currently packages unmodified files from the official EasyTier 2.7.0-0a783c8e Windows x64 development build. The archive SHA-256 and individual binary hashes are pinned in config/easytier-version.json. This is an internal development package, not a cleared public release.
+Rela 桌面客户端的 Windows x64 发行包（NSIS 安装版与 Portable 绿色版）在标准虚拟网卡（TUN）模式下，**仅随包分发**来自 EasyTier 官方正式发行版的 3 个未修改二进制组件：`easytier-core.exe`、`easytier-cli.exe` 与 `wintun.dll`。
 
-## EasyTier Core and CLI
+---
 
-Source and release: https://github.com/EasyTier/EasyTier/tree/0a783c8e04561d1fee4e3e922e9576402d5bfea3
+## 1. EasyTier Core 与 CLI（`v2.7.1+` 官方发行版）
 
-Copyright belongs to the EasyTier contributors. The upstream project supplies the GNU Lesser General Public License version 3. The LGPL and GPL texts are included in third-party-licenses. Source corresponding to the pinned build is available at https://github.com/EasyTier/EasyTier/archive/0a783c8e04561d1fee4e3e922e9576402d5bfea3.tar.gz . No EasyTier source modifications are made by this project. Distribution must preserve applicable notices and corresponding-source obligations.
+- **上游项目与发布页**：https://github.com/EasyTier/EasyTier/releases
+- **版权归属**：EasyTier Contributors
+- **开源许可**：GNU Lesser General Public License v3.0（LGPL-3.0）
+- **随包许可原文**：
+  - [third-party-licenses/EasyTier-LGPL-3.0.txt](third-party-licenses/EasyTier-LGPL-3.0.txt)
+  - [third-party-licenses/GPL-3.0.txt](third-party-licenses/GPL-3.0.txt)
+- **分发与源码义务**：
+  - Rela 不对 EasyTier 源码进行修改，仅按官方发布包的 SHA-256 摘要校验后直接打包使用。
+  - 每次对外发布 Rela 正式 Release 时，须保留本声明与上述许可文本，并在对应 Release 附件或明确链接中提供所打包 EasyTier 精确版本（例如 `v2.7.1`）的对应源码归档，以满足 LGPL-3.0 的相应源码（Corresponding Source）义务。
 
-## Wintun 0.14.1
+---
 
-Copyright © 2018–2021 WireGuard LLC. Wintun is a trademark of Jason A. Donenfeld.
+## 2. Wintun（`0.14.1`）
 
-Project: https://www.wintun.net/
+- **上游项目**：https://www.wintun.net/
+- **版权归属**：Copyright © 2018–2021 WireGuard LLC（Wintun 为 Jason A. Donenfeld 注册商标）
+- **随包许可原文**：[third-party-licenses/Wintun-LICENSE.txt](third-party-licenses/Wintun-LICENSE.txt)
+- **说明**：随包分发的 `wintun.dll` 取自 EasyTier 官方 Windows x64 发行归档中的官方签名二进制版本，遵循 Wintun 预编译二进制分发许可（与源码许可独立）。
 
-The signed DLL is supplied by the official EasyTier release. The Wintun binary license from the official 0.14.1 archive is included as third-party-licenses/Wintun-LICENSE.txt. The binary license differs from the source code license.
+---
 
-## WinDivert 2.2.2
+## 3. 合规裁剪说明（不再分发的组件）
 
-Copyright © Basil 2011–2022.
+与旧版 `0.1.0` 草稿不同，重构后的 Rela 标准 TUN 模式**不再随包分发**以下组件：
 
-Project and source: https://github.com/basil00/WinDivert/tree/v2.2.2
+- **`Packet.dll`（Npcap）**：Npcap 采用独立的商业受限许可，非 LGPL 开源授权。Rela 仅使用标准 TUN 模式，无需 pcap 链路抓包能力，剔除该文件后可彻底消除公开发布时的授权合规阻碍。
+- **`WinDivert64.sys`（WinDivert）**：Rela 不启用依赖 WinDivert 驱动的高级旁路/重定向特性，剔除该驱动可减小安装包体积并降低系统驱动面风险。
 
-License text is included as third-party-licenses/WinDivert-LICENSE.txt. The exact driver is the unmodified WinDivert64.sys from the pinned EasyTier archive; its SHA-256 matches the x64 driver in the official WinDivert-2.2.2-A.zip. Corresponding source is available at https://github.com/basil00/WinDivert/archive/refs/tags/v2.2.2.tar.gz . EasyTier and WinDivert source archives accompany the Rela 0.1.0 Release assets.
+---
 
-## Packet.dll / Npcap 1.79 — distribution scope
+## 4. 应用层依赖说明
 
-The DLL's version metadata identifies Npcap 1.79 and Copyright (c) 2023, Insecure.Com LLC.
-
-Npcap is not licensed under EasyTier's LGPL. The [Npcap license](https://github.com/nmap/npcap/blob/master/LICENSE) places separate restrictions on use and redistribution. Bundling this DLL in an upstream archive does not establish Rela's redistribution permission.
-
-The release plan in todo.md (T45) records existing permission for internal distribution. On 2026-09-29 the source repository was made public. The scope recorded for internal distribution has not been documented here as covering publicly downloadable release assets; align the package's distribution scope and these notices before publishing those assets. Current packaging must not be presented as a cleared public release. No Npcap driver installer is run by Rela.
-
-## Application dependencies
-
-JavaScript and Rust dependencies are pinned by package-lock.json and Cargo.lock. A complete release notice inventory and license review for those transitive dependencies remains part of release preparation.
+Rela 前端（React / TypeScript / Vite）与后端（Tauri v2 / Rust）的直接及传递开源依赖在初始化新工程后分别由锁文件固定，并在首次正式发布前完成完整开源依赖清单与许可证核查。
