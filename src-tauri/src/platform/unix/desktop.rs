@@ -38,10 +38,7 @@ const CLIP: AppError = AppError::new(
     "clipboard_unavailable",
     "无法访问系统剪贴板，请检查桌面会话。",
 );
-const OPEN: AppError = AppError::new(
-    "resource_open_failed",
-    "无法打开资源，请检查默认应用或终端。",
-);
+const OPEN: AppError = AppError::new("resource_open_failed", "无法打开资源，请检查默认应用。");
 
 pub fn clipboard_read() -> Result<String> {
     let (cmd, args) = os::clipboard(false);
@@ -150,29 +147,7 @@ pub fn open_resource(r: &Resource) -> Result<()> {
                 )
             }
         }
-        Kind::Ssh => {
-            let port = r.port.ok_or(INVALID)?;
-            #[cfg(target_os = "macos")]
-            {
-                let mut url = resource_url("ssh", &r.address)?;
-                url.set_port(Some(port)).map_err(|_| INVALID)?;
-                launch(os::OPENER, &[url.as_str()])
-            }
-            #[cfg(target_os = "linux")]
-            {
-                launch(
-                    "/usr/bin/x-terminal-emulator",
-                    &[
-                        "-e",
-                        "/usr/bin/ssh",
-                        "-p",
-                        &port.to_string(),
-                        "--",
-                        &r.address,
-                    ],
-                )
-            }
-        }
+        Kind::Ssh => Err(INVALID),
     }
 }
 pub fn tun(ip: Ipv4Addr) -> bool {

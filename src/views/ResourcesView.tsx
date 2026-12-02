@@ -55,7 +55,17 @@ export function ResourcesView({ data, back, run }: { data: Snapshot; back: () =>
         return (
           <article className="resource" key={r.id}>
             <header>
-              <h2>{r.name}</h2>
+              <h2>
+                {r.kind === 'ssh' ? (
+                  <button
+                    className="ssh-resource"
+                    aria-label={'复制 ' + r.name + ' 的 SSH 连接说明'}
+                    onClick={() => void run(() => api.open(r.id), '已复制 ' + r.name + ' 的 SSH 连接说明')}
+                  >
+                    {r.name}
+                  </button>
+                ) : r.name}
+              </h2>
               <span className={'resource-status' + (probed && status ? ' reachable' : '')}>
                 {probed && (status ? <CircleCheck size={14} /> : <CircleMinus size={14} />)}
                 {!connected ? '连接后检测' : !probed ? '等待检测' : status ? '可访问' : '不可达'}
@@ -66,23 +76,29 @@ export function ResourcesView({ data, back, run }: { data: Snapshot; back: () =>
               <div className="endpoint">
                 <span>{r.kind.toUpperCase()}</span> <code>{address(r)}</code>
               </div>
-              <button
-                className="icon-btn"
-                aria-label={'复制 ' + r.name + ' 地址'}
-                title="复制地址"
-                onClick={() => void run(() => api.copy(address(r)), '已复制地址')}
-              >
-                <Copy size={15} />
-              </button>
-              <button
-                className="secondary open-resource"
-                disabled={!connected}
-                title={!connected ? '请先连接网络' : undefined}
-                onClick={() => void run(() => api.open(r.id))}
-              >
-                打开
-                <ExternalLink size={13} />
-              </button>
+              {r.kind === 'ssh' ? (
+                <span className="ssh-copy-hint"><Copy size={15} />复制连接说明</span>
+              ) : (
+                <>
+                  <button
+                    className="icon-btn"
+                    aria-label={'复制 ' + r.name + ' 地址'}
+                    title="复制地址"
+                    onClick={() => void run(() => api.copy(address(r)), '已复制地址')}
+                  >
+                    <Copy size={15} />
+                  </button>
+                  <button
+                    className="secondary open-resource"
+                    disabled={!connected}
+                    title={!connected ? '请先连接网络' : undefined}
+                    onClick={() => void run(() => api.open(r.id))}
+                  >
+                    打开
+                    <ExternalLink size={13} />
+                  </button>
+                </>
+              )}
             </footer>
           </article>
         )

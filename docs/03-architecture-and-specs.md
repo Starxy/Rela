@@ -84,7 +84,7 @@ Rela/
 | **开机自启开关** | 当前用户注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`（无需 UAC） | macOS LaunchAgent / Linux `~/.config/autostart/*.desktop` |
 | **虚拟网卡 IP 核验** | Win32 `GetAdaptersAddresses` 核对名称为 `Rela` 的网卡是否持有分配的 IPv4 | `getifaddrs` 核对 `utun` / `Rela` 网卡 |
 | **ICMP 延迟探测** | Win32 `IcmpSendEcho`（超时 1.2s） | 系统原生 ping / 非特权 ICMP socket |
-| **资源安全打开** | Web 调默认浏览器；NAS 调 `explorer.exe`；SSH 调 Windows Terminal / `cmd` + `ssh.exe` 参数数组 | `open` / `xdg-open` 与终端参数数组 |
+| **资源访问** | SSH 连接说明写入剪贴板，Web 调默认浏览器，NAS 调系统文件夹接口 | SSH 连接说明写入剪贴板，Web 调默认浏览器，NAS 调 Finder 或 FileManager1 |
 
 macOS 的 pkg 与 Linux 的 deb 安装系统所有的组件。首次连接时，授权助手将本机用户 UID 登记到 launchd 或 systemd 管理的服务中。服务通过 `control.sock` 校验本机对端身份，只接受配置、启停和状态请求。EasyTier 使用独立的 `engine.sock` 供特权进程读取节点状态。桌面应用收到的字段由 Rust 类型限定。配置和部署记录由 root 原子写入，退出会停止引擎，设置中的卸载操作移除系统任务和部署数据。
 

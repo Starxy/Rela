@@ -5,7 +5,6 @@ use crate::{
 };
 use std::{
     mem::{size_of, zeroed},
-    path::PathBuf,
     ptr::{null, null_mut},
 };
 use windows_sys::Win32::UI::Shell::{
@@ -39,33 +38,7 @@ pub fn open_resource(resource: &Resource) -> Result<(), AppError> {
         )
     };
     match resource.kind {
-        Kind::Ssh => {
-            use std::{os::windows::process::CommandExt, process::Command};
-            use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-            let mut buffer = [0u16; 512];
-            let length =
-                unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
-            if length == 0 || length >= buffer.len() {
-                return Err(failed());
-            }
-            let executable =
-                PathBuf::from(String::from_utf16_lossy(&buffer[..length])).join("OpenSSH/ssh.exe");
-            if !executable.is_file() {
-                return Err(AppError::new(
-                    "ssh_unavailable",
-                    "请先在 Windows 可选功能中安装 OpenSSH 客户端。",
-                ));
-            }
-            let mut command = Command::new(executable);
-            command.args(["-p", &resource.port.expect("validated port").to_string()]);
-            // The user clicked an interactive SSH entry, so allocate its console.
-            command
-                .arg("--")
-                .arg(&resource.address)
-                .creation_flags(0x00000010)
-                .spawn()
-                .map_err(|_| failed())?;
-        }
+        Kind::Ssh => return Err(crate::protocol::INVALID),
         Kind::Web => {
             open_web(&resource.address)?;
         }

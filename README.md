@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Starxy/Rela/releases/tag/v0.3.1"><img src="https://img.shields.io/badge/version-v0.3.1-4264d4?style=flat-square" alt="Rela 版本 0.3.1"></a>
+  <a href="https://github.com/Starxy/Rela/releases/tag/v0.3.2"><img src="https://img.shields.io/badge/version-v0.3.2-4264d4?style=flat-square" alt="Rela 版本 0.3.2"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-344059?style=flat-square" alt="Windows、macOS 和 Linux">
   <a href="THIRD-PARTY-NOTICES.md"><img src="https://img.shields.io/badge/EasyTier-v2.7.1-486183?style=flat-square" alt="EasyTier v2.7.1"></a>
 </p>
@@ -26,14 +26,14 @@
 
 ### 1. 打开 Rela
 
-v0.3.1 发布页提供 Windows、macOS 和 Linux 的安装包、Windows 绿色版及 SHA-256 校验清单。[下载 Rela v0.3.1](https://github.com/Starxy/Rela/releases/tag/v0.3.1)
+v0.3.2 发布页提供 Windows、macOS 和 Linux 的安装包、Windows 绿色版及 SHA-256 校验清单。[下载 Rela v0.3.2](https://github.com/Starxy/Rela/releases/tag/v0.3.2)
 
 | 版本 | 文件 | 启动方式 |
 | --- | --- | --- |
-| Windows 10/11 x64 安装版 | `Rela-0.3.1-windows-x64-setup.exe` | 运行安装程序，然后从开始菜单打开 Rela。 |
-| Windows 10/11 x64 绿色版 | `Rela-0.3.1-windows-x64-portable.zip` | 完整解压，保留同目录的 `portable.txt`，双击 `Rela.exe`。本机配置与日志保存在同级 `data/` 中。 |
-| macOS | `Rela-0.3.1-macos-arm64.pkg` 或 `Rela-0.3.1-macos-x86_64.pkg` | Apple 芯片选 arm64，Intel 选 x86_64。安装后从「应用程序」打开 Rela。安装包尚未使用 Developer ID 签名，也未经 Apple 公证。 |
-| Linux | `Rela_0.3.1_amd64.deb` 或 `Rela_0.3.1_arm64.deb` | 在使用 systemd 的 Ubuntu 24.04 桌面上用 `sudo apt install ./文件名.deb` 安装，再从应用菜单打开。图形会话需要可用的 Secret Service 和 polkit 授权代理。 |
+| Windows 10/11 x64 安装版 | `Rela-0.3.2-windows-x64-setup.exe` | 运行安装程序，然后从开始菜单打开 Rela。 |
+| Windows 10/11 x64 绿色版 | `Rela-0.3.2-windows-x64-portable.zip` | 完整解压，保留同目录的 `portable.txt`，双击 `Rela.exe`。本机配置与日志保存在同级 `data/` 中。 |
+| macOS | `Rela-0.3.2-macos-arm64.pkg` 或 `Rela-0.3.2-macos-x86_64.pkg` | Apple 芯片选 arm64，Intel 选 x86_64。安装后从「应用程序」打开 Rela。安装包尚未使用 Developer ID 签名，也未经 Apple 公证。 |
+| Linux | `Rela_0.3.2_amd64.deb` 或 `Rela_0.3.2_arm64.deb` | 在使用 systemd 的 Ubuntu 24.04 桌面上用 `sudo apt install ./文件名.deb` 安装，再从应用菜单打开。图形会话需要可用的 Secret Service 和 polkit 授权代理。 |
 
 ### 2. 保存凭据并连接
 
@@ -52,7 +52,7 @@ v0.3.1 发布页提供 Windows、macOS 和 Linux 的安装包、Windows 绿色�
 
 ### 3. 访问实验室资源
 
-首页显示 **「已连接」** 后，点击「实验室资源」查看管理员配置的服务及其实测可达状态。选择「打开」即可用系统 OpenSSH 连接服务器、用默认浏览器访问网站，或用文件资源管理器打开 NAS。习惯使用自己的 SSH 客户端时，也可以直接复制服务器地址和端口。
+首页显示 **「已连接」** 后，点击「实验室资源」查看服务及其实测可达状态。点击 Spark 或 H800 卡片即可复制主机、端口、登录账号说明和 SSH 示例命令。把命令中的 `USERNAME` 换成自己在目标服务器上的用户名，即可从终端连接。两台机器共用 Spark 的实验室网络地址 `192.168.200.10`，端口 `22` 登录 Spark，端口 `42022` 经 Spark 转发到 H800。Web 和 NAS 资源可选择「打开」或复制地址。
 
 ## 日常使用
 

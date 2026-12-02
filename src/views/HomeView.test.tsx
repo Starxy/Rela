@@ -119,7 +119,7 @@ test('资源统计只采用当前清单内已返回的探测结果', () => {
   view.rerender(<HomeView data={{ ...network, availability: { old: true, new: false } }} go={vi.fn()} run={run} />)
   expect(screen.getByText('0 / 1 可访问')).toBeTruthy()
 })
-test('未连接的资源可按描述筛选并复制地址', () => {
+test('SSH 资源可按描述或地址筛选，未连接时点击资源名称也能复制连接说明', () => {
   const resources = Array.from({ length: 7 }, (_, i) => ({
     id: String(i),
     name: 'Host ' + i,
@@ -137,9 +137,9 @@ test('未连接的资源可按描述筛选并复制地址', () => {
   )
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Room 6' } })
   expect(screen.queryByText('Host 0')).toBeNull()
-  expect(screen.getByText('打开').closest('button')!.disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: '复制 Host 6 地址' }))
-  expect(api.copy).toHaveBeenCalledWith('[::1]:22')
+  expect(screen.queryByRole('button', { name: '打开' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '复制 Host 6 的 SSH 连接说明' }))
+  expect(api.open).toHaveBeenCalledWith('6')
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' [::1]:22 ' } })
   expect(screen.getAllByRole('article')).toHaveLength(7)
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Room 6' } })
@@ -149,4 +149,16 @@ test('未连接的资源可按描述筛选并复制地址', () => {
   />)
   expect(screen.queryByRole('searchbox')).toBeNull()
   expect(screen.getAllByRole('article')).toHaveLength(2)
+})
+
+test('Web 资源离线可复制地址，连接后可打开', () => {
+  const web = { id: 'web', name: '门户', description: '', kind: 'web' as const, address: 'https://lab.example', port: null }
+  const snapshot = { ...data, effective: { ...data.effective, resources: [web] } }
+  const view = render(<ResourcesView data={snapshot} back={vi.fn()} run={run} />)
+  expect((screen.getByRole('button', { name: '打开' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '复制 门户 地址' }))
+  expect(api.copy).toHaveBeenCalledWith(web.address)
+  view.rerender(<ResourcesView data={{ ...snapshot, resources_ready: true }} back={vi.fn()} run={run} />)
+  fireEvent.click(screen.getByRole('button', { name: '打开' }))
+  expect(api.open).toHaveBeenCalledWith(web.id)
 })

@@ -29,7 +29,12 @@
 .search input[type='search'] { padding-inline-start: 37px; }
 .progress-note, .export-path { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .export-path { margin-bottom: 7px; max-height: 16dvh; overflow: auto; }
-.resource { padding-block: 13px 14px; }
+.resource { position: relative; padding-block: 13px 14px; }
+.ssh-resource { padding: 0; text-align: start; }
+.ssh-resource::after { content: ''; position: absolute; inset: 0; }
+.ssh-resource:focus-visible { outline: none; }
+.ssh-resource:focus-visible::after { outline: 2px solid var(--action); outline-offset: 2px; }
+.ssh-copy-hint { display: inline-flex; align-items: center; gap: 5px; color: var(--action); font-size: .8125rem; }
 .resource + .resource { border-top: 1px solid var(--line); }
 .resource:first-child { padding-top: 2px; }
 .resource header, .resource footer, .check-heading, .report-meta, .row, .update-check {

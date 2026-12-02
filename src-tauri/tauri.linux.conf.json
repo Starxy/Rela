@@ -8,7 +8,7 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libayatana-appindicator3-1", "default-dbus-session-bus | dbus-session-bus", "gnome-keyring | org.freedesktop.secrets", "pkexec | policykit-1", "systemd", "iproute2", "iputils-ping", "xdg-utils", "libglib2.0-bin", "gvfs-backends", "xclip", "wl-clipboard", "x-terminal-emulator", "openssh-client"],
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libayatana-appindicator3-1", "default-dbus-session-bus | dbus-session-bus", "gnome-keyring | org.freedesktop.secrets", "pkexec | policykit-1", "systemd", "iproute2", "iputils-ping", "xdg-utils", "libglib2.0-bin", "gvfs-backends", "xclip", "wl-clipboard"],
         "preRemoveScript": "installer/linux-prerm",
         "postInstallScript": "installer/linux-postinst"
       }
