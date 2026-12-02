@@ -90,7 +90,7 @@ pub struct Connection {
 }
 pub const CONFLICT: AppError = AppError::new(
     "service_conflict",
-    "本机管理端口或服务已被其他网络实例占用。",
+    "无法确认本机网络服务或管理接口属于 Rela。",
 );
 pub fn stage(running: bool, node: Option<&Node>, peers: &[Connector], tun: bool) -> Result<Stage> {
     if !running {

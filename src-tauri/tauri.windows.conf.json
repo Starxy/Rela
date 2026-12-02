@@ -4,7 +4,8 @@
     "resources": {
       "binaries/easytier/easytier-core.exe": "engine/easytier-core.exe",
       "binaries/easytier/easytier-cli.exe": "engine/easytier-cli.exe",
-      "binaries/easytier/wintun.dll": "engine/wintun.dll"
+      "binaries/easytier/wintun.dll": "engine/wintun.dll",
+      "../scripts/easytier-windows/": "third-party-sources/easytier/"
     },
     "windows": {
       "nsis": {

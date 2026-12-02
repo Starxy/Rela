@@ -4,10 +4,7 @@ use super::{
 };
 use crate::{
     config::store::atomic,
-    engine::{
-        Deployment, assets,
-        toml_gen::{PORTAL, Profile},
-    },
+    engine::{Deployment, assets, toml_gen::Profile},
     protocol::{AppError, Result, STORAGE},
 };
 use std::{
@@ -35,6 +32,9 @@ fn lock(root: &Path) -> Result<fs::File> {
         .map_err(|_| AppError::new("service_busy", "另一项服务维护操作正在进行。"))
 }
 pub fn metadata() -> Result<Option<Deployment>> {
+    if !scm::is_current()? {
+        return Ok(None);
+    }
     let dest = service_directory()?.join("deployed.json");
     match fs::read(dest) {
         Ok(data) => Ok(serde_json::from_slice(&data).ok()),
@@ -69,7 +69,7 @@ pub fn install_args(root: &Path) -> Vec<OsString> {
     args.extend(
         [
             "--rpc-portal",
-            PORTAL,
+            scm::AUTO_PORTAL,
             "--rpc-portal-whitelist",
             "127.0.0.1/32",
             "--no-listener",
@@ -86,16 +86,16 @@ pub fn install(profile: &Profile, sid: String) -> Result<()> {
     let meta = Deployment::desired(profile, sid.clone())?;
     let src = assets::bundle()?;
     assets::verify(&src)?;
+    scm::state()?; // Reject an unrelated registration before touching the installation.
     directory(&root, true)?;
     let _lock = lock(&root)?;
     directory(&engine, true)?;
     directory(&private, false)?;
-    scm::state()?; // Reject a foreign same-name service before replacing any managed file.
+    scm::remove()?; // Recheck ownership on the handles used to stop and delete.
     let marker = root.join("deployed.json");
     if marker.try_exists().map_err(|_| STORAGE)? {
         fs::remove_file(&marker).map_err(|_| STORAGE)?
     }
-    scm::remove()?;
     for name in assets::LOCK.files.keys() {
         atomic(&engine.join(name), &assets::verified(name, &src)?)?;
     }
@@ -114,7 +114,7 @@ pub fn install(profile: &Profile, sid: String) -> Result<()> {
         .stderr(Stdio::null())
         .status()
         .map_err(|_| STORAGE)?;
-    if !status.success() || scm::state()? == crate::engine::ServiceState::NotInstalled {
+    if !status.success() || !scm::is_current()? {
         return Err(AppError::new(
             "registration_failed",
             "系统未能注册网络服务。",
@@ -168,7 +168,11 @@ fn remove_work_directory(root: &Path) -> Result<()> {
         Err(_) => return Err(STORAGE),
     };
     match key.get_value::<String, _>("RelaEasyTier") {
-        Ok(path) if scm::path_argument_matches(&path, &root.join("engine")) => {
+        Ok(path)
+            if ["engine", "engine-v2"]
+                .iter()
+                .any(|dir| scm::path_argument_matches(&path, &root.join(dir))) =>
+        {
             key.delete_value("RelaEasyTier").map_err(|_| STORAGE)
         }
         Ok(_) => Ok(()),

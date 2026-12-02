@@ -133,6 +133,66 @@ fn issued_key(value: &Value) -> Option<&str> {
         _ => None,
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn dynamic_rpc_skips_a_standalone_easytier_and_reselects_on_restart() {
+    use std::net::Ipv4Addr;
+    let dir = assets::bundle().unwrap();
+    let standalone_dir = std::env::var_os("RELA_TEST_STANDALONE_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| dir.clone());
+    let temp = tempdir().unwrap();
+    let config = |id: Uuid| {
+        isolate(toml::from_str(&format!(
+        "instance_name = 'rela'\ninstance_id = '{id}'\nlisteners = []\n[network_identity]\nnetwork_name = '{id}'\nnetwork_secret = '{id}'"
+    )).unwrap())
+    };
+    // Reserve three consecutive loopback ports without depending on a developer's services.
+    let (base, first, second, third) = (35888..=u16::MAX - 2)
+        .find_map(|port| {
+            let bind = |p| TcpListener::bind((Ipv4Addr::LOCALHOST, p)).ok();
+            Some((port, bind(port)?, bind(port + 1)?, bind(port + 2)?))
+        })
+        .unwrap();
+    let portal = |port: u16| format!("127.0.0.1:{port}");
+    let auto = format!("{}+", portal(base));
+    let foreign_id = Uuid::new_v4();
+    let rela_id = Uuid::parse_str(INSTANCE).unwrap();
+    let node = |port, id: Uuid| {
+        query_at::<Node>(&dir, &portal(port), "rela", &["node"])
+            .is_ok_and(|n| n.inst_id == id.to_string())
+    };
+    drop(first);
+    let mut standalone = start(
+        temp.path(),
+        &standalone_dir,
+        "standalone",
+        &portal(base),
+        &config(foreign_id),
+    );
+    wait(&mut standalone, || node(base, foreign_id));
+    drop(third);
+    let record = temp.path().join("client.rpc");
+    let run_rela = |expected_port| {
+        let mut client = start(temp.path(), &dir, "client", &auto, &config(rela_id));
+        let expected = format!("{} {expected_port}", client.child.id());
+        wait(&mut client, || {
+            fs::read_to_string(&record).is_ok_and(|s| s.trim_end() == expected)
+                && node(expected_port, rela_id)
+        });
+        drop(client);
+        assert!(!record.exists());
+    };
+    run_rela(base + 2);
+    assert!(node(base, foreign_id));
+    drop(second);
+    run_rela(base + 1);
+    assert!(node(base, foreign_id));
+    drop(standalone);
+    run_rela(base);
+}
+
 #[test]
 fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
     // Suppress loader dialogs in this test process tree (no system-wide setting).

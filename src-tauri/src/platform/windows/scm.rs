@@ -19,6 +19,16 @@ use windows_sys::Win32::{
     System::Services::*,
 };
 const SERVICE_NAME: &str = "RelaEasyTier";
+pub(super) const AUTO_PORTAL: &str = "127.0.0.1:35888+";
+const UPGRADE: AppError = AppError::new(
+    "permission_required",
+    "检测到旧版 Rela 网络服务，请点击连接，授权升级。",
+);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Registration {
+    Current,
+    Legacy,
+}
 struct ServiceHandle(SC_HANDLE);
 impl Drop for ServiceHandle {
     fn drop(&mut self) {
@@ -61,8 +71,8 @@ pub fn set_service_security(sddl: &str) -> Result<(), AppError> {
         return Err(service_error());
     }
     let desc = descriptor(sddl)?;
-    let Some(service) = service_handle(0x00040000)? else {
-        return Ok(());
+    let Some((service, Registration::Current)) = owned_handle(0x00040000)? else {
+        return Err(service_error());
     };
     if unsafe { SetServiceObjectSecurity(service.0, DACL_SECURITY_INFORMATION, desc.0) } == 0 {
         return Err(service_error());
@@ -92,10 +102,7 @@ fn service_error() -> AppError {
     )
 }
 
-fn raw_state() -> Result<ServiceState, AppError> {
-    let Some(service) = service_handle(SERVICE_QUERY_STATUS)? else {
-        return Ok(ServiceState::NotInstalled);
-    };
+fn status(service: &ServiceHandle) -> Result<(ServiceState, u32), AppError> {
     let mut status: SERVICE_STATUS_PROCESS = unsafe { zeroed() };
     let mut needed = 0;
     if unsafe {
@@ -110,16 +117,17 @@ fn raw_state() -> Result<ServiceState, AppError> {
     {
         return Err(service_error());
     }
-    Ok(match status.dwCurrentState {
+    let state = match status.dwCurrentState {
         SERVICE_RUNNING => ServiceState::Running,
         SERVICE_START_PENDING => ServiceState::Starting,
         SERVICE_STOP_PENDING => ServiceState::Stopping,
         _ => ServiceState::Stopped,
-    })
+    };
+    Ok((state, status.dwProcessId))
 }
 
 fn raw_stop() -> Result<(), AppError> {
-    let Some(service) = service_handle(SERVICE_STOP | SERVICE_QUERY_STATUS)? else {
+    let Some((service, _)) = owned_handle(SERVICE_STOP)? else {
         return Ok(());
     };
     let mut status: SERVICE_STATUS = unsafe { zeroed() };
@@ -131,9 +139,7 @@ fn raw_stop() -> Result<(), AppError> {
     Ok(())
 }
 
-fn raw_start() -> Result<(), AppError> {
-    let service =
-        service_handle(SERVICE_START | SERVICE_QUERY_STATUS)?.ok_or_else(service_error)?;
+fn raw_start(service: &ServiceHandle) -> Result<(), AppError> {
     if unsafe { StartServiceW(service.0, 0, null()) } == 0
         && unsafe { GetLastError() }
             != windows_sys::Win32::Foundation::ERROR_SERVICE_ALREADY_RUNNING
@@ -143,8 +149,8 @@ fn raw_start() -> Result<(), AppError> {
     Ok(())
 }
 
-fn service_binary_command() -> Result<Option<String>, AppError> {
-    let Some(service) = service_handle(SERVICE_QUERY_CONFIG)? else {
+fn owned_handle(access: u32) -> Result<Option<(ServiceHandle, Registration)>, AppError> {
+    let Some(service) = service_handle(access | SERVICE_QUERY_CONFIG)? else {
         return Ok(None);
     };
     let mut needed = 0;
@@ -159,38 +165,50 @@ fn service_binary_command() -> Result<Option<String>, AppError> {
     if unsafe { QueryServiceConfigW(service.0, config, needed, &mut needed) } == 0 {
         return Err(service_error());
     }
-    Ok(Some(unsafe {
-        string_from_wide((*config).lpBinaryPathName)
-    }))
+    let command = unsafe { string_from_wide((*config).lpBinaryPathName) };
+    let kind = registration(&command, &service_directory()?).ok_or(CONFLICT)?;
+    Ok(Some((service, kind)))
 }
 
-pub(super) fn service_command_matches(binary: &str, expected: &Path) -> bool {
+pub(super) fn registration(binary: &str, root: &Path) -> Option<Registration> {
     let command = wide(binary);
     let mut count = 0;
     let argv =
         unsafe { windows_sys::Win32::UI::Shell::CommandLineToArgvW(command.as_ptr(), &mut count) };
     if argv.is_null() {
-        return false;
+        return None;
     }
     let _allocation = LocalAllocation(argv.cast());
     if count != 9 {
-        return false;
+        return None;
     }
     let args: Vec<String> = (0..count as usize)
         .map(|index| unsafe { string_from_wide(*argv.add(index)) })
         .collect();
-    let Some(root) = expected.parent().and_then(Path::parent) else {
-        return false;
-    };
-    path_argument_matches(&args[0], expected)
-        && args[1] == "--disable-env-parsing"
-        && args[2] == "--config-file"
-        && path_argument_matches(&args[3], &root.join("core.toml"))
-        && args[4] == "--rpc-portal"
-        && args[5] == PORTAL
-        && args[6] == "--rpc-portal-whitelist"
-        && args[7] == "127.0.0.1/32"
-        && args[8] == "--no-listener"
+    if args[1] != "--disable-env-parsing"
+        || args[2] != "--config-file"
+        || !path_argument_matches(&args[3], &root.join("core.toml"))
+        || args[4] != "--rpc-portal"
+        || args[6] != "--rpc-portal-whitelist"
+        || args[7] != "127.0.0.1/32"
+        || args[8] != "--no-listener"
+    {
+        return None;
+    }
+    let current = path_argument_matches(&args[0], &root.join("engine").join("easytier-core.exe"));
+    match args[5].as_str() {
+        AUTO_PORTAL if current => Some(Registration::Current),
+        PORTAL
+            if current
+                || path_argument_matches(
+                    &args[0],
+                    &root.join("engine-v2").join("easytier-core.exe"),
+                ) =>
+        {
+            Some(Registration::Legacy)
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn path_argument_matches(value: &str, expected: &Path) -> bool {
@@ -200,7 +218,7 @@ pub(super) fn path_argument_matches(value: &str, expected: &Path) -> bool {
 }
 
 fn raw_delete() -> Result<(), AppError> {
-    let Some(service) = service_handle(0x00010000)? else {
+    let Some((service, _)) = owned_handle(0x00010000)? else {
         return Ok(());
     };
     if unsafe { DeleteService(service.0) } == 0
@@ -213,16 +231,29 @@ fn raw_delete() -> Result<(), AppError> {
 }
 
 pub fn state() -> Result<ServiceState, AppError> {
-    let Some(command) = service_binary_command()? else {
+    let Some((service, _)) = owned_handle(SERVICE_QUERY_STATUS)? else {
         return Ok(ServiceState::NotInstalled);
     };
-    if !service_command_matches(
-        &command,
-        &service_directory()?.join("engine/easytier-core.exe"),
-    ) {
-        return Err(CONFLICT);
+    Ok(status(&service)?.0)
+}
+
+pub(super) fn is_current() -> Result<bool, AppError> {
+    Ok(matches!(owned_handle(0)?, Some((_, Registration::Current))))
+}
+
+pub(super) fn running_portal() -> Result<Option<String>, AppError> {
+    let Some((service, kind)) = owned_handle(SERVICE_QUERY_STATUS)? else {
+        return Ok(None);
+    };
+    let (state, pid) = status(&service)?;
+    if state != ServiceState::Running || pid == 0 {
+        return Ok(None);
     }
-    raw_state()
+    if kind == Registration::Legacy {
+        return Err(UPGRADE);
+    }
+    let port = super::net::published_port(&service_directory()?.join("core.rpc"), pid)?;
+    Ok(port.map(|port| format!("127.0.0.1:{port}")))
 }
 pub fn stop() -> Result<(), AppError> {
     match state()? {
@@ -243,13 +274,14 @@ pub fn stop() -> Result<(), AppError> {
     ))
 }
 pub fn start() -> Result<(), AppError> {
-    match state()? {
+    let (service, kind) =
+        owned_handle(SERVICE_START | SERVICE_QUERY_STATUS)?.ok_or_else(service_error)?;
+    if kind == Registration::Legacy {
+        return Err(UPGRADE);
+    }
+    match status(&service)?.0 {
         ServiceState::Running | ServiceState::Starting => Ok(()),
-        ServiceState::Stopped => {
-            let listener = std::net::TcpListener::bind(PORTAL).map_err(|_| CONFLICT)?;
-            drop(listener);
-            raw_start()
-        }
+        ServiceState::Stopped => raw_start(&service),
         _ => Err(service_error()),
     }
 }

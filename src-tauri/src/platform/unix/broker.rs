@@ -138,7 +138,11 @@ impl Engine {
             Request::Inspect => (),
             Request::Observe => {
                 if self.child.is_some() {
-                    readings = Some(process::readings(Path::new(os::ENGINE_DIR), Some(&socket)));
+                    readings = Some(process::readings(
+                        Path::new(os::ENGINE_DIR),
+                        PORTAL,
+                        Some(&socket),
+                    ));
                 }
             }
             Request::Stop => self.stop()?,

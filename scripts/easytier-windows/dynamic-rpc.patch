@@ -1,0 +1,47 @@
+--- a/easytier/src/core.rs
++++ b/easytier/src/core.rs
+@@ -12,7 +12,6 @@ use crate::{
+     },
+     instance::factory::native_cli_instance_manager,
+     proto::common::{CompressionAlgoPb, Flags, FlagsPatch, SecureModeConfig},
+-    rpc_service::ApiRpcServer,
+     utils::panic::setup_panic_handler,
+     web_client,
+ };
+@@ -43,6 +42,9 @@ use crate::tunnel::IpScheme;
+ use jemalloc_ctl::{Access as _, AsName as _, epoch, stats};
+ use serde::Serialize;
+ 
++#[path = "rela_windows_rpc.rs"]
++mod rela_windows_rpc;
++
+ #[cfg(target_os = "windows")]
+ windows_service::define_windows_service!(ffi_service_main, win_service_main);
+ 
+@@ -1258,12 +1260,12 @@ async fn run_main(mut cli: Cli) -> anyhow::Result<()> {
+             .with_config_path(cli.config_dir.clone()),
+     );
+ 
+-    let _rpc_server = ApiRpcServer::new(
++    let (_rpc_server, _rpc_port_record) = rela_windows_rpc::serve(
+         cli.rpc_portal_options.rpc_portal,
+         cli.rpc_portal_options.rpc_portal_whitelist,
+         manager.clone(),
+-    )?
+-    .serve()
++        cli.config_file.as_deref(),
++    )
+     .await?;
+ 
+     let _web_client = if let Some(config_server_url_s) = cli.config_server.as_ref() {
+--- a/easytier/src/service_manager/mod.rs
++++ b/easytier/src/service_manager/mod.rs
+@@ -109,4 +109,8 @@ impl ServiceManager {
+         if self.status()? != service_manager::ServiceStatus::NotInstalled {
++            // Rela validates and removes its own registration before installation.
++            // A service registered in the meantime must never be updated by name.
++            anyhow::ensure!(!self.label.to_qualified_name().eq_ignore_ascii_case("RelaEasyTier"),
++                "RelaEasyTier already exists");
+             self.service_manager
+                 .update(ctx)
+                 .map_err(|e| anyhow::anyhow!("failed to update service: {:?}", e))?;

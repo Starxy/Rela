@@ -19,8 +19,12 @@ use std::net::Ipv4Addr;
 pub struct Windows;
 impl super::PlatformOps for Windows {
     fn readings(&self) -> Result<crate::engine::process::Readings> {
+        let Some(portal) = scm::running_portal()? else {
+            return Ok(Default::default());
+        };
         Ok(crate::engine::process::readings(
             &crate::engine::assets::bundle()?,
+            &portal,
             None,
         ))
     }

@@ -53,5 +53,7 @@ export async function payload() {
     ].map((n) => 'third-party-licenses/' + n),
   ])
     files.set(name, await readFile(path.join(root, name)))
+  for (const name of ['dynamic-rpc.patch', 'rela_windows_rpc.rs'])
+    files.set('third-party-sources/easytier/' + name, await readFile(path.join(root, 'scripts/easytier-windows', name)))
   return files
 }

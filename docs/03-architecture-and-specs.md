@@ -247,7 +247,7 @@ sequenceDiagram
     participant Meta as "ProgramData/Rela/deployed.json (只读)"
     participant Helper as "Rela.exe --elevate-deploy (一次性 UAC)"
     participant SCM as "Windows SCM (RelaEasyTier)"
-    participant Core as "EasyTier Core (127.0.0.1:35888)"
+    participant Core as "EasyTier Core（本机动态管理端口）"
 
     UI->>Meta: 比对目标 core_sha256 + config_sha256 + 当前用户 SID
     alt 全部匹配且服务已注册
@@ -265,6 +265,7 @@ sequenceDiagram
 **受保护目录 `%ProgramData%\Rela\` 布局**（彻底摒弃旧版 800 行双目录事务日志与 SCM 描述塞 JSON 的做法）：
 - `engine\`（`SYSTEM` & `Administrators` 写，`Users` 只读执行）：`easytier-core.exe`、`easytier-cli.exe`、`wintun.dll`。
 - `core.toml`（仅 `SYSTEM` & `Administrators` 可读写，普通用户不可读，保护 `local_private_key`）。
+- `core.rpc` 由引擎在成功监听后写入，内容为当前 PID 和管理端口，普通用户只读。引擎退出时 Windows 自动删除该文件。
 - `deployed.json`（`SYSTEM` & `Administrators` 写，`Users` 只读）：记录 `engine_version`、`engine_sha256`、`config_sha256`（由不含明文泄露风险的规范化 TOML 字节计算 SHA-256）与 `authorized_user_sid`。
 
 **核心服务行为细节**：
@@ -277,7 +278,7 @@ sequenceDiagram
      --disable-restart-on-failure true
      --core-path "C:\ProgramData\Rela\engine\easytier-core.exe"
      --service-work-dir "C:\ProgramData\Rela\engine"
-     --core-args --disable-env-parsing --config-file "C:\ProgramData\Rela\core.toml" --rpc-portal 127.0.0.1:35888 --rpc-portal-whitelist 127.0.0.1/32 --no-listener
+     --core-args --disable-env-parsing --config-file "C:\ProgramData\Rela\core.toml" --rpc-portal 127.0.0.1:35888+ --rpc-portal-whitelist 127.0.0.1/32 --no-listener
    ```
 2. **退出自动断连**：用户在托盘点击“退出 Rela”时，后端在进程退出前同步调用普通权限 `StopService` 停止 `RelaEasyTier`（最长等待 5 秒），若本机服务已停止或未安装则直接退出，全程 0 次 UAC。
 3. **开机自启与启动后自动连接**：
@@ -289,7 +290,7 @@ sequenceDiagram
 
 ### 5.4 CLI RPC 状态解析与健康判定
 
-Rust 后端以独立后台任务运行状态机，通过 `easytier-cli.exe --rpc-portal 127.0.0.1:35888 --instance-name rela --output json` 查询 `node`、`connector`、`route`（每次调用强制超时 3 秒、输出上限 512 KiB，隐藏子进程控制台窗口 `CREATE_NO_WINDOW`）：
+Windows 后端核对 `core.rpc` 中的 PID、SCM 返回的服务 PID 和 Windows TCP 监听端口的所有者，再向该端口发起查询。`easytier-cli.exe --rpc-portal 127.0.0.1:<实际端口> --instance-name rela --output json` 查询 `node`、`connector` 和 `route`。每次调用的超时为 3 秒，输出上限为 512 KiB，子进程使用 `CREATE_NO_WINDOW`。
 
 - **状态真值判定**（严守 `v2.7` protobuf JSON 规则）：
   - `connected = service_running && inst_id_matches && any_connector_connected && ipv4_assigned && os_tun_has_ipv4`
@@ -346,6 +347,6 @@ Rust 后端以独立后台任务运行状态机，通过 `easytier-cli.exe --rpc
    - `credential_secret` 在内存中封装为不实现 `Debug` 的新类型，绝不写入普通日志、错误文案、命令行参数或诊断导出文件。
    - 用户目录仅以当前用户 DPAPI 加密形式存盘；服务目录 `core.toml` 严格设置 Windows ACL 仅允许 `SYSTEM` 与 `Administrators` 访问。
 3. **本机服务隔离**：
-   - 仅操作固定服务名 `RelaEasyTier` 且程序路径必须精确匹配 `%ProgramData%\Rela\engine\easytier-core.exe`，绝不干扰用户电脑上自行安装的其他 EasyTier GUI/服务实例。
-   - RPC 固定绑定 `127.0.0.1:35888` 并启用 `--rpc-portal-whitelist 127.0.0.1/32` 与 `--no-listener`。
+   - 启停或移除 `RelaEasyTier` 前，校验服务名、程序路径、配置路径和完整参数。升级兼容 `%ProgramData%\Rela\engine-v2\easytier-core.exe` 和 `engine\easytier-core.exe` 的旧版固定端口注册，用户点击连接并授权后迁移。
+   - `127.0.0.1:35888+` 是 Rela 随包引擎支持的写法。每次启动时，引擎从 `35888` 开始实际绑定，遇到端口占用或系统保留就递增，直到成功监听。服务始终使用 `--rpc-portal-whitelist 127.0.0.1/32` 与 `--no-listener`。
 4. **单实例保护**：接入 `tauri-plugin-single-instance`，防止用户重复打开多个 Rela 窗口互相争抢状态与服务控制；二次点击快捷方式时自动唤醒已有主窗口。

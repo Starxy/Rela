@@ -91,6 +91,11 @@ try {
   const links = ['LICENSE', 'README.md', 'README_CN.md', 'assets']
   run('tar', ['-xf', source, '--strip-components', '1', ...links.map(name => '--exclude=*/easytier/' + name), '-C', sourceDir])
   for (const name of links) await cp(path.join(sourceDir, name), path.join(sourceDir, 'easytier', name), { recursive: true })
+  const rpcSource = path.join(root, 'scripts/easytier-windows')
+  run('git', ['apply', path.join(rpcSource, 'dynamic-rpc.patch')], {
+    cwd: sourceDir, env: { ...process.env, GIT_CEILING_DIRECTORIES: build }, stdio: 'inherit',
+  })
+  await cp(path.join(rpcSource, 'rela_windows_rpc.rs'), path.join(sourceDir, 'easytier/src/rela_windows_rpc.rs'))
   run('tar', ['-xf', protoc, '-C', toolDir])
   const vc = path.join(build, 'vc-ltl')
   const yy = path.join(build, 'yy-thunks')
@@ -112,7 +117,7 @@ try {
     const version = run(path.join(engine, name), ['--version'], { cwd: engine, encoding: 'utf8', timeout: 5000 })
     if (!version.includes(lock.version)) throw new Error('网络引擎版本校验失败')
   }
-  await put(path.join(engine, '../engine-lock.json'), JSON.stringify({ version: lock.version, commit: lock.commit, files }))
+  await put(path.join(engine, '../engine-lock.json'), JSON.stringify({ version: lock.version, commit: lock.commit, dynamic_rpc: 1, files }))
   console.log('EasyTier 源码构建和三个运行时组件校验通过。')
 } finally {
   if (path.dirname(await realpath(sourceDir)) === await realpath(build)) await rm(sourceDir, { recursive: true, force: true })

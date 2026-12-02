@@ -1,7 +1,6 @@
 use super::{
     assets,
     cli_rpc::{Connector, Node, Route},
-    toml_gen::PORTAL,
 };
 use crate::protocol::{AppError, Result};
 use serde::de::DeserializeOwned;
@@ -15,11 +14,11 @@ pub struct Readings {
     pub connectors: Vec<Connector>,
     pub routes: Vec<Route>,
 }
-pub(crate) fn readings(dir: &Path, socket: Option<&Path>) -> Readings {
+pub(crate) fn readings(dir: &Path, portal: &str, socket: Option<&Path>) -> Readings {
     std::thread::scope(|scope| {
-        let node = scope.spawn(|| query_engine(dir, PORTAL, "rela", &["node"], socket));
-        let connectors = scope.spawn(|| query_engine(dir, PORTAL, "rela", &["connector"], socket));
-        let routes = query_engine(dir, PORTAL, "rela", &["route"], socket).unwrap_or_default();
+        let node = scope.spawn(|| query_engine(dir, portal, "rela", &["node"], socket));
+        let connectors = scope.spawn(|| query_engine(dir, portal, "rela", &["connector"], socket));
+        let routes = query_engine(dir, portal, "rela", &["route"], socket).unwrap_or_default();
         Readings {
             node: node.join().unwrap().ok(),
             connectors: connectors.join().unwrap().unwrap_or_default(),
