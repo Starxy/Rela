@@ -140,6 +140,10 @@ fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
     unsafe {
         windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003);
     }
+    #[cfg(unix)]
+    if let Some(dir) = std::env::var_os("RELA_TEST_INSTALLED_RESOURCES") {
+        assets::set_resources(dir.into());
+    }
     let dir = assets::bundle().unwrap();
     assets::verify(&dir).unwrap();
     let temp = tempdir().unwrap();
@@ -206,6 +210,10 @@ fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
             disable_p2p: true,
             key: Secret::parse(&credential).unwrap(),
         };
+        #[cfg(unix)]
+        if attempt == 0 && std::env::var_os("RELA_TEST_INSTALLED_SERVICE").is_some() {
+            check_installed_service(&mut server, &profile);
+        }
         let mut config: toml::Table = toml::from_str(&profile.render().unwrap()).unwrap();
         config.insert("dhcp".into(), false.into());
         config.insert("ipv4".into(), "10.250.0.2".into());
@@ -235,5 +243,26 @@ fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
             });
             assert!(!connected());
         }
+    }
+}
+
+#[cfg(unix)]
+fn check_installed_service(manager: &mut Core, profile: &Profile) {
+    use rela::{
+        engine::{ServiceState, activate, cli_rpc::Stage, observe},
+        platform::{Native, PlatformOps},
+    };
+    let platform = Native;
+    assert_eq!(platform.service_state().unwrap(), ServiceState::Stopped);
+    // CI has already enrolled this account through the installed privileged helper.
+    // Exercise both manual deployment and the saved profile's unattended reconnect.
+    for interactive in [true, false] {
+        activate(&platform, profile, interactive, |_| (), || true).unwrap();
+        wait(manager, || {
+            let o = observe::read(&platform, None).unwrap();
+            o.connection.stage == Stage::Connected && o.tun && o.matches && o.connected_peers > 0
+        });
+        platform.stop_service().unwrap();
+        assert_eq!(platform.service_state().unwrap(), ServiceState::Stopped);
     }
 }

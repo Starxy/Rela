@@ -28,11 +28,25 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libpcap-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libpcap-dev patchelf gnome-keyring
       - run: npm ci
       - run: npm run prepare:core
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      - name: Test with Linux Secret Service
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- sh -ec '
+            printf %s rela-ci | gnome-keyring-daemon --unlock --components=secrets
+            cargo test --locked'
+      - name: Test with macOS Keychain
+        if: runner.os == 'macOS'
+        run: |
+          keychain="$RUNNER_TEMP/rela-tests.keychain-db"
+          security create-keychain -p rela-ci "$keychain"
+          security unlock-keychain -p rela-ci "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          security default-keychain -d user -s "$keychain"
+          cargo test --locked
       - run: npm run desktop:build
       - name: Package macOS installer
         if: runner.os == 'macOS'
@@ -42,6 +56,8 @@ jobs:
         run: |
           mkdir -p artifacts
           cp target/release/bundle/deb/*.deb artifacts/
+      - name: Exercise the installed network service
+        run: sh scripts/test-installed-unix.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Rela-${{ runner.os }}-${{ runner.arch }}

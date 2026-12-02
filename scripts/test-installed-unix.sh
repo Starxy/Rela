@@ -1,0 +1,30 @@
+#!/bin/sh
+# Run only on disposable desktop CI machines. Use a local manager and a fresh test credential.
+set -eu
+case "$(uname -s)" in
+  Linux)
+    sudo apt-get install -y ./artifacts/*.deb
+    helper=/usr/bin/rela
+    state=/var/lib/rela-network
+    resource=/usr/lib/Rela/engine
+    ;;
+  Darwin)
+    sudo installer -pkg "$(find artifacts -name '*.pkg')" -target /
+    helper=/Library/PrivilegedHelperTools/com.starxy.rela.network/rela
+    state=/var/db/com.starxy.rela.network
+    resource=/Applications/Rela.app/Contents/Resources/engine
+    ;;
+esac
+test -x "$helper"
+test -x "$resource/easytier-cli"
+test -x "$resource/easytier-core"
+sudo "$helper" --network-install "$(id -u)"
+trap 'sudo "$helper" --network-remove' EXIT
+i=0
+while [ ! -S "$state/control.sock" ] && [ "$i" -lt 50 ]; do i=$((i+1)); sleep 0.2; done
+test -S "$state/control.sock"
+RELA_TEST_INSTALLED_SERVICE=1 RELA_TEST_INSTALLED_RESOURCES="$(dirname "$resource")" cargo test --locked --test handshake -- --nocapture
+test ! -r "$state/core.toml"
+sudo "$helper" --network-remove
+test ! -e "$state"
+trap - EXIT

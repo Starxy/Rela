@@ -87,8 +87,7 @@ fn invalid_manifest_and_addresses_are_rejected() {
     assert!(Manifest::parse(&vec![b' '; MAX_BYTES + 1]).is_err());
 }
 #[test]
-#[cfg(windows)]
-fn dpapi_store_binds_network_and_never_serializes_plaintext_in_settings() {
+fn native_store_binds_network_and_never_serializes_plaintext_in_settings() {
     let dir = tempdir().unwrap();
     let store = Store {
         directory: dir.path().into(),
