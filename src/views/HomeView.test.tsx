@@ -88,6 +88,8 @@ test('等待虚拟网卡时能取消，真实连接后能复制 IP', async () =>
     />,
   )
   expect(screen.getByText(/正在等待虚拟网卡就绪/)).toBeTruthy()
+  expect(screen.getByText('网卡').closest('li')?.getAttribute('aria-current')).toBe('step')
+  expect(screen.getAllByText('已就绪')).toHaveLength(3)
   fireEvent.click(screen.getByRole('button', { name: '取消连接' }))
   expect(api.disconnect).toHaveBeenCalledOnce()
   view.rerender(
@@ -97,8 +99,25 @@ test('等待虚拟网卡时能取消，真实连接后能复制 IP', async () =>
       run={run}
     />,
   )
-  fireEvent.click(screen.getByRole('button', { name: '10.20.1.4' }))
+  expect(screen.getAllByText('已就绪')).toHaveLength(4)
+  fireEvent.click(screen.getByRole('button', { name: '复制虚拟 IP 10.20.1.4' }))
   expect(api.copy).toHaveBeenCalledWith('10.20.1.4')
+  view.rerender(<HomeView data={data} go={vi.fn()} run={run} />)
+  expect(screen.getAllByText('未确认')).toHaveLength(4)
+})
+test('资源统计只采用当前清单内已返回的探测结果', () => {
+  const network = {
+    ...data,
+    connection: { ...data.connection, stage: 'connected' as const },
+    resources_ready: true,
+    effective: { ...data.effective, resources: [
+      { id: 'new', name: '新目录', kind: 'ssh' as const, address: '::1', port: 22, description: '' },
+    ] },
+  }
+  const view = render(<HomeView data={{ ...network, availability: { old: true } }} go={vi.fn()} run={run} />)
+  expect(screen.getByText('共 1 项')).toBeTruthy()
+  view.rerender(<HomeView data={{ ...network, availability: { old: true, new: false } }} go={vi.fn()} run={run} />)
+  expect(screen.getByText('0 / 1 可访问')).toBeTruthy()
 })
 test('未连接的资源可按描述筛选并复制地址', () => {
   const resources = Array.from({ length: 7 }, (_, i) => ({
@@ -109,7 +128,7 @@ test('未连接的资源可按描述筛选并复制地址', () => {
     address: '::1',
     port: 22,
   }))
-  render(
+  const view = render(
     <ResourcesView
       data={{ ...data, effective: { ...data.effective, resources } }}
       back={vi.fn()}
@@ -121,4 +140,13 @@ test('未连接的资源可按描述筛选并复制地址', () => {
   expect(screen.getByText('打开').closest('button')!.disabled).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: '复制 Host 6 地址' }))
   expect(api.copy).toHaveBeenCalledWith('[::1]:22')
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' [::1]:22 ' } })
+  expect(screen.getAllByRole('article')).toHaveLength(7)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Room 6' } })
+  view.rerender(<ResourcesView
+    data={{ ...data, effective: { ...data.effective, resources: resources.slice(0, 2) } }}
+    back={vi.fn()} run={run}
+  />)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(screen.getAllByRole('article')).toHaveLength(2)
 })

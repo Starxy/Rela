@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, LockKeyhole } from 'lucide-react'
+import { ArrowRight, ChevronDown, LockKeyhole } from 'lucide-react'
 import logo from '../../assets/rela.svg'
 import { api } from '../services/actions'
 import { validCredential } from '../services/credential'
@@ -23,16 +23,16 @@ export function OnboardingView({
   return (
     <section className="onboarding">
       <header className="welcome">
-        <img src={logo} width="56" height="56" alt="Rela" />
-        <h1>欢迎使用 Rela</h1>
-        <p>
-          接入实验室网络 <strong>{network || data.effective.network}</strong>
-        </p>
+        <img src={logo} width="70" height="70" alt="" />
+        <div>
+          <h1>欢迎使用 Rela</h1>
+          <p>接入实验室网络 <strong>{network || data.effective.network}</strong></p>
+        </div>
       </header>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (busy || !validCredential(key)) return
+          if (busy || !device.trim() || !validCredential(key)) return
           setBusy(true)
           void run(async () => {
             await api.onboard(
@@ -46,8 +46,11 @@ export function OnboardingView({
           }).finally(() => setBusy(false))
         }}
       >
-        {data.credential_error && <p className="error">{data.credential_error.message}</p>}
+        {data.credential_error && <p className="error" role="alert">{data.credential_error.message}</p>}
         <CredentialField value={key} change={setKey} run={run} />
+        <button className="primary connect-submit" disabled={busy || !validCredential(key) || !device.trim()}>
+          {busy ? '正在保存…' : '保存并立即连接'} <ArrowRight size={17} />
+        </button>
         <details className="advanced">
           <summary>
             自定义设备名称与高级接入
@@ -72,17 +75,10 @@ export function OnboardingView({
             />
           </label>
         </details>
-        <button className="primary" disabled={busy || !validCredential(key) || !device.trim()}>
-          保存并立即连接
-        </button>
       </form>
       <footer className="privacy">
         <LockKeyhole size={15} />
-        <span>
-          凭据仅加密保存在本机。
-          <br />
-          请联系实验室管理员获取。
-        </span>
+        <span>凭据由实验室管理员签发，仅加密保存在本机。</span>
       </footer>
     </section>
   )

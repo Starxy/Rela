@@ -5,12 +5,14 @@ import {
   FolderOpen,
   Info,
   Power,
+  RotateCcw,
   Settings as SettingsIcon,
 } from 'lucide-react'
 import logo from '../../assets/rela.svg'
 import { api } from '../services/actions'
 import type { Snapshot, Stage } from '../types/protocol'
 import type { Run } from './shared'
+import { ConnectionPath } from './ConnectionPath'
 export type View = 'home' | 'settings' | 'resources' | 'details' | 'diagnostics'
 export const phases: Record<Stage, string> = {
   idle: '点击连接实验室网络',
@@ -23,32 +25,40 @@ export const phases: Record<Stage, string> = {
   stopping: '正在停止网络服务',
   failed: '连接失败',
 }
-export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View) => void; run: Run }) {
+
+const controls = {
+  idle: { title: '未连接', button: '连接', label: '连接实验室网络', action: api.connect },
+  pending: { title: '正在连接…', button: '取消', label: '取消连接', action: api.disconnect },
+  online: { title: '已连接', button: '断开', label: '断开连接', action: api.disconnect },
+  stopping: { title: '正在断开…', button: '断开中', label: '正在断开连接', action: api.disconnect },
+  failed: { title: '连接失败', button: '重试', label: '重试', action: api.reconnect },
+}
+
+function controlMode(stage: Stage) {
+  if (stage === 'connected') return 'online'
+  if (stage === 'idle' || stage === 'failed' || stage === 'stopping') return stage
+  return 'pending'
+}
+
+export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, origin?: string) => void; run: Run }) {
   const c = data.connection
-  const on = c.stage === 'connected'
-  const pending = !['idle', 'connected', 'failed', 'stopping'].includes(c.stage)
-  const title = on
-    ? '已连接'
-    : pending
-      ? '正在连接…'
-      : c.stage === 'failed'
-        ? '连接失败'
-        : c.stage === 'stopping'
-          ? '正在断开…'
-          : '未连接'
-  const action = on || pending ? api.disconnect : c.stage === 'failed' ? api.reconnect : api.connect
-  const available = Object.values(data.availability).filter(Boolean).length
-  const count = data.effective.resources.length
+  const mode = controlMode(c.stage)
+  const on = mode === 'online'
+  const control = controls[mode]
+  const resources = data.effective.resources
+  const available = resources.filter((r) => data.availability[r.id] === true).length
+  const measured = data.resources_ready && resources.length > 0 &&
+    resources.every((r) => typeof data.availability[r.id] === 'boolean')
   return (
     <section className="home">
       <header className="brand-bar">
         <img src={logo} width="31" height="31" alt="" />
         <b>Rela</b>
-        <span className="network" title={data.settings.peers_override ? '自定义线路' : undefined}>
-          {data.settings.peers_override && '• '}
+        <span className="network" title={data.effective.network + (data.settings.peers_override ? ' · 自定义线路' : '')}>
+          {data.settings.peers_override && <span className="custom-route" aria-label="自定义线路" />}
           {data.effective.network}
         </span>
-        <button className="icon-btn" aria-label="设置" onClick={() => go('settings')}>
+        <button className="icon-btn" data-page="settings" aria-label="设置" title="设置" onClick={() => go('settings')}>
           <SettingsIcon />
         </button>
       </header>
@@ -63,38 +73,32 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View) => v
           </button>
         </aside>
       )}
-      <div className={'control ' + (on ? 'online' : pending ? 'pending' : c.stage)}>
-        <button
-          className="power"
-          disabled={c.stage === 'stopping'}
-          onClick={() => void run(action)}
-          aria-label={
-            pending ? '取消连接' : on ? '断开连接' : c.stage === 'failed' ? '重试' : '连接实验室网络'
-          }
-        >
-          <Power size={39} strokeWidth={1.55} />
-        </button>
-        <h1>{title}</h1>
-        {on && c.virtual_ip ? (
-          <button
-            className="copy-ip"
-            onClick={() => void run(() => api.copy(c.virtual_ip!), '已复制虚拟 IP')}
-          >
-            {c.virtual_ip}
-            <Copy size={13} />
+      <section className={'connection-panel ' + mode} aria-labelledby="connection-title">
+        <div className="connection-heading">
+          <div className="connection-summary">
+            <h1 id="connection-title" aria-live="polite">{control.title}</h1>
+            {on && c.virtual_ip ? (
+              <button className="copy-ip" title="复制虚拟 IP" aria-label={'复制虚拟 IP ' + c.virtual_ip}
+                onClick={() => void run(() => api.copy(c.virtual_ip!), '已复制虚拟 IP')}>
+                {c.virtual_ip}<Copy size={14} />
+              </button>
+            ) : (
+              <p role="status">{c.error?.message || phases[c.stage]}</p>
+            )}
+            {c.stage === 'failed' && (
+              <button className="text" data-page="failure-help" onClick={() => go('diagnostics', 'failure-help')}>
+                查看诊断
+              </button>
+            )}
+          </div>
+          <button className="power" disabled={c.stage === 'stopping'}
+            onClick={() => void run(control.action)} aria-label={control.label} title={control.label}>
+            {c.stage === 'failed' ? <RotateCcw /> : <Power />}
+            <span>{control.button}</span>
           </button>
-        ) : (
-          <p role="status">
-            {c.error?.message || phases[c.stage]}
-            {pending && <small>再次点击可取消</small>}
-          </p>
-        )}
-        {c.stage === 'failed' && (
-          <button className="text" onClick={() => go('diagnostics')}>
-            查看诊断
-          </button>
-        )}
-      </div>
+        </div>
+        <ConnectionPath stage={c.stage} />
+      </section>
       {on && data.pending_changes && (
         <div className="inline-note">
           配置已更新，重新连接后生效。
@@ -103,6 +107,15 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View) => v
           </button>
         </div>
       )}
+      <button className={'resource-entry' + (data.resources_ready ? ' ready' : '')}
+        data-page="resources" onClick={() => go('resources')}>
+        <FolderOpen size={25} />
+        <span>
+          <strong>实验室资源</strong>
+          <small>{measured ? available + ' / ' + resources.length + ' 可访问' : '共 ' + resources.length + ' 项'}</small>
+        </span>
+        <ChevronRight size={20} />
+      </button>
       <dl className="metrics">
         <div title={c.target ?? undefined}>
           <dt>延迟</dt>
@@ -125,24 +138,12 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View) => v
           </dd>
         </div>
       </dl>
-      <button className="resource-entry" onClick={() => go('resources')}>
-        <FolderOpen />
-        <span>
-          <strong>实验室资源</strong>
-          <small>
-            {on && Object.keys(data.availability).length === count
-              ? available + ' / ' + count + ' 可访问'
-              : '共 ' + count + ' 项'}
-          </small>
-        </span>
-        <ChevronRight size={17} />
-      </button>
       <footer className="shortcuts">
-        <button onClick={() => go('diagnostics')}>
+        <button data-page="diagnostics" onClick={() => go('diagnostics')}>
           <Activity size={16} />
           连接诊断
         </button>
-        <button onClick={() => go('details')}>
+        <button data-page="details" onClick={() => go('details')}>
           <Info size={16} />
           连接详情
         </button>

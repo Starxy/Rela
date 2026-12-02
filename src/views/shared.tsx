@@ -1,5 +1,5 @@
-import { ArrowLeft, ClipboardPaste } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, Check, ClipboardPaste } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../services/actions'
 import { message } from '../services/ipc'
@@ -23,23 +23,28 @@ export function Page({
   title,
   back,
   action,
+  footer,
   children,
 }: {
   title: string
   back: () => void
   action?: ReactNode
+  footer?: ReactNode
   children: ReactNode
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [title])
   return (
     <section className="page">
       <header className="page-head">
         <button type="button" className="icon-btn" aria-label="返回" onClick={back}>
           <ArrowLeft />
         </button>
-        <h1>{title}</h1>
+        <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {action}
       </header>
       <div className="page-scroll">{children}</div>
+      {footer && <footer className="page-footer">{footer}</footer>}
     </section>
   )
 }
@@ -55,14 +60,15 @@ export function CredentialField({
   const invalid = !!value && !validCredential(value)
   return (
     <div className="field">
-      <label htmlFor="credential">
-        连接凭据 <span lang="en">Credential</span>
-      </label>
+      <div className="field-heading">
+        <label htmlFor="credential">连接凭据 <span lang="en">Credential</span></label>
+        {value && !invalid && <small className="valid-key" role="status"><Check size={14} /> 格式正确</small>}
+      </div>
       <div className={'credential-box' + (invalid ? ' invalid' : '')}>
         <input
           id="credential"
           type="password"
-          placeholder="粘贴管理员提供的凭据"
+          placeholder="粘贴个人连接凭据"
           value={value}
           autoComplete="off"
           spellCheck={false}
@@ -74,14 +80,14 @@ export function CredentialField({
           type="button"
           className="paste"
           aria-label="从剪贴板粘贴"
-          onClick={() => void run(async () => change(await api.paste()))}
+          onClick={() => void run(async () => change((await api.paste()).trim()))}
         >
           <ClipboardPaste size={16} />
           粘贴
         </button>
       </div>
       {invalid && (
-        <small className="error" id="key-error">
+        <small className="error" id="key-error" role="status">
           凭据格式不正确，请确认已完整复制。
         </small>
       )}

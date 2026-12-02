@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Copy, Download, RefreshCw } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleMinus, Copy, Download, RefreshCw } from 'lucide-react'
 import { api } from '../services/actions'
 import { message } from '../services/ipc'
 import type { DiagnosticReport } from '../types/protocol'
 import { Page, type Run } from './shared'
 
+const needsAttention = (status: string) => status === '异常' || status === '部分或全部不可达'
+
 export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
   const [request, setRequest] = useState(0)
   const [report, setReport] = useState<DiagnosticReport>()
   const [error, setError] = useState('')
-  const [path, setPath] = useState('')
+  const [exported, setExported] = useState<{ at: string; path: string }>()
   useEffect(() => {
     let live = true
     void api
@@ -28,20 +30,33 @@ export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
   const refresh = () => {
     setReport(undefined)
     setError('')
-    setPath('')
+    setExported(undefined)
     setRequest((v) => v + 1)
   }
+  const attention = report?.checks.filter((check) => needsAttention(check.status)).length ?? 0
   return (
     <Page
       title="连接诊断"
       back={back}
       action={
-        <button className="icon-btn" aria-label="重新检测" disabled={pending} onClick={refresh}>
+        <button className="icon-btn" aria-label="重新检测" title="重新检测" disabled={pending} onClick={refresh}>
           <RefreshCw />
         </button>
       }
+      footer={report && <>
+        {exported?.at === report.generated_at && <p className="export-path" role="status">已保存到 {exported.path}</p>}
+        <div className="buttons">
+          <button className="primary" onClick={() => void run(() => api.copyReport(report.generated_at), '已复制诊断摘要')}>
+            <Copy size={15} /> 复制诊断摘要
+          </button>
+          <button className="secondary" onClick={() => void run(async () =>
+            setExported({ at: report.generated_at, path: await api.exportReport(report.generated_at) }))}>
+            <Download size={15} /> 导出诊断文件
+          </button>
+        </div>
+      </>}
     >
-      {pending && <p role="status">正在检查网络服务、节点与资源…</p>}
+      {pending && <p className="progress-note" role="status">正在检查网络服务、节点与资源…</p>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -49,37 +64,25 @@ export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
       )}
       {report && (
         <>
-          <small>{new Date(report.generated_at).toLocaleString('zh-CN')}</small>
-          <ol className="checks">
-            {report.checks.map((c) => (
-              <li key={c.title}>
-                <div className="row">
-                  <strong>{c.title}</strong>
-                  <span className={'badge ' + (c.status === '正常' ? 'reachable' : '')}>{c.status}</span>
-                </div>
-                <p>{c.detail}</p>
-              </li>
-            ))}
-          </ol>
-          <div className="buttons">
-            <button
-              className="secondary"
-              onClick={() => void run(() => api.copyReport(report.generated_at), '已复制诊断摘要')}
-            >
-              <Copy size={14} /> 复制诊断摘要
-            </button>
-            <button
-              className="secondary"
-              onClick={() => void run(async () => setPath(await api.exportReport(report.generated_at)))}
-            >
-              <Download size={14} /> 导出诊断文件
-            </button>
+          <div className="report-meta">
+            <strong className={attention ? 'attention' : undefined}>
+              {attention ? attention + ' 项需关注' : report.checks.length + ' 项检查'}
+            </strong>
+            <time dateTime={report.generated_at}>{new Date(report.generated_at).toLocaleString('zh-CN')}</time>
           </div>
-          {path && (
-            <p className="export-path" role="status">
-              已保存到 {path}
-            </p>
-          )}
+          <ol className="checks">
+            {report.checks.map((c) => {
+              const issue = needsAttention(c.status)
+              const Icon = c.status === '正常' ? CircleCheck : issue ? CircleAlert : CircleMinus
+              return <li key={c.title} className={c.status === '正常' ? 'check-ok' : issue ? 'check-issue' : undefined}>
+                <Icon size={18} aria-hidden="true" />
+                <div>
+                  <div className="check-heading"><strong>{c.title}</strong><span>{c.status}</span></div>
+                  <p>{c.detail}</p>
+                </div>
+              </li>
+            })}
+          </ol>
         </>
       )}
     </Page>

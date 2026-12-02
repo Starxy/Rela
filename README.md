@@ -26,7 +26,7 @@
 
 ### 1. 打开 Rela
 
-拿到 v0.2.0 测试包后，按文件名选择启动方式。两种包都可以从源码构建。[本地构建步骤](#开发与构建) · [公开发布记录](https://github.com/Starxy/Rela/releases)
+从发布页下载 Windows x64 安装版或绿色版，按下表启动。两种包也可以从源码构建。[下载 Rela v0.2.0](https://github.com/Starxy/Rela/releases/tag/v0.2.0) · [本地构建步骤](#开发与构建)
 
 | 版本 | 文件 | 启动方式 |
 | --- | --- | --- |

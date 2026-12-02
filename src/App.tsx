@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { listen } from '@tauri-apps/api/event'
 import { useRelaState } from './state/useRelaState'
 import { OnboardingView } from './views/OnboardingView'
@@ -13,7 +14,24 @@ export function App() {
   const { data, error } = useRelaState()
   const [view, go] = useState<View>('home')
   const { run, notice, setNotice } = useActions()
-  const back = () => go('home')
+  const returnPage = useRef<string | null>(null)
+  const open = (page: View, origin: string = page) => {
+    returnPage.current = origin
+    go(page)
+  }
+  const back = () => {
+    returnPage.current ??= view
+    go('home')
+  }
+  useEffect(() => {
+    if (view === 'home' && returnPage.current) {
+      const origin = document.querySelector<HTMLButtonElement>(`[data-page="${returnPage.current}"]`)
+      // A new snapshot may have removed the failure-specific diagnostics link.
+      const target = origin ?? document.querySelector<HTMLButtonElement>('[data-page="diagnostics"]')
+      target?.focus()
+      returnPage.current = null
+    }
+  }, [view])
   useEffect(() => {
     let mounted = true
     const event = listen<'resources' | 'home'>('rela://navigate', (e) => {
@@ -34,11 +52,14 @@ export function App() {
     content = (
       <div className="loading">
         <img src={logo} width="42" alt="Rela" />
-        <p>{error || '正在读取本机配置…'}</p>
+        <p role="status">{error || '正在读取本机配置…'}</p>
       </div>
     )
   else if (!data.has_credential && data.connection.stage !== 'connected')
-    content = <OnboardingView data={data} run={run} onSaved={back} />
+    content = <OnboardingView data={data} run={run} onSaved={() => {
+      returnPage.current = null
+      go('home')
+    }} />
   else if (view === 'resources') content = <ResourcesView data={data} back={back} run={run} />
   else if (view === 'settings') content = <SettingsView data={data} back={back} run={run} />
   else if (view === 'diagnostics') content = <DiagnosticsView back={back} run={run} />
@@ -74,15 +95,14 @@ export function App() {
         )}
       </Page>
     )
-  else content = <HomeView data={data} go={go} run={run} />
+  else content = <HomeView data={data} go={open} run={run} />
   return (
     <main>
       {content}
-      {notice && (
-        <button className="notice" role="status" onClick={() => setNotice('')}>
-          {notice}
-        </button>
-      )}
+      {notice && <div className="notice">
+        <span role="status">{notice}</span>
+        <button className="icon-btn" aria-label="关闭提示" onClick={() => setNotice('')}><X size={16} /></button>
+      </div>}
     </main>
   )
 }

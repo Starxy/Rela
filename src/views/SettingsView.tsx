@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { UpdateCheck } from './UpdateCheck'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../services/actions'
@@ -12,11 +12,24 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
   const [changeKey, setChangeKey] = useState(false)
   const [confirm, setConfirm] = useState<'clear' | 'uninstall'>()
   const [saving, setSaving] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
   const online = data.connection.stage === 'connected'
   const disconnected = data.connection.stage === 'idle' || data.connection.stage === 'failed'
+  const canSave = !saving && !!edit.device_name.trim() && (!key || (validCredential(key) && disconnected))
+  useEffect(() => {
+    const element = dialog.current
+    if (!confirm || !element) return
+    const opener = document.activeElement
+    element.showModal()
+    return () => {
+      element.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [confirm])
   const set = <K extends keyof Settings>(name: K, value: Settings[K]) =>
     setEdit((old) => ({ ...old, [name]: value }))
   const save = (reconnect: boolean) => {
+    if (!canSave) return
     setSaving(true)
     void run(
       async () => {
@@ -39,7 +52,14 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
     ).finally(() => setSaving(false))
   }
   return (
-    <Page title="设置" back={back}>
+    <Page title="设置" back={back} footer={
+      <div className="buttons">
+        <button className="primary" disabled={!canSave} onClick={() => save(false)}>
+          {saving ? '正在保存…' : '保存'}
+        </button>
+        {online && <button className="secondary" disabled={!canSave} onClick={() => save(true)}>保存并重连</button>}
+      </div>
+    }>
       <section className="group">
         <h2>常规与连接</h2>
         <label>
@@ -80,15 +100,18 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
         </small>
         <div className="row">
           <span>凭据{data.has_credential ? '已加密保存' : '未配置'}</span>
-          <button className="text" onClick={() => setChangeKey(!changeKey)}>
-            更换凭据
+          <button className="text" aria-expanded={changeKey} onClick={() => {
+            if (changeKey) setKey('')
+            setChangeKey(!changeKey)
+          }}>
+            {changeKey ? '取消更换' : '更换凭据'}
           </button>
           <button className="text danger" onClick={() => setConfirm('clear')}>
             清除凭据
           </button>
         </div>
         {changeKey && <CredentialField value={key} change={setKey} run={run} />}
-        {!disconnected && (changeKey || confirm === 'clear') && (
+        {!disconnected && changeKey && (
           <p>
             修改凭据前，请先断开连接。{' '}
             <button className="text" onClick={() => void run(api.disconnect)}>
@@ -151,20 +174,6 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
           />
         </label>
       </details>
-      <div className="buttons">
-        <button
-          className="primary"
-          disabled={saving || !edit.device_name.trim() || (!!key && !validCredential(key))}
-          onClick={() => save(false)}
-        >
-          保存
-        </button>
-        {online && (
-          <button className="secondary" disabled={saving} onClick={() => save(true)}>
-            保存并重连
-          </button>
-        )}
-      </div>
       <section className="group">
         <h2>关于与维护</h2>
         <p>
@@ -176,21 +185,24 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
         </button>
       </section>
       {confirm && (
-        <div className="scrim">
-          <section className="confirm" role="alertdialog" aria-modal="true" aria-label="确认操作">
-            <h2>{confirm === 'clear' ? '清除本机凭据？' : '卸载本机网络服务？'}</h2>
-            <p>
+          <dialog ref={dialog} className="confirm" role="alertdialog" aria-modal="true"
+            aria-labelledby="confirm-title" aria-describedby="confirm-detail"
+            onCancel={(e) => { e.preventDefault(); setConfirm(undefined) }}>
+            <h2 id="confirm-title">{confirm === 'clear' ? '清除本机凭据？' : '卸载本机网络服务？'}</h2>
+            <p id="confirm-detail">
               {confirm === 'clear'
-                ? '清除后，需要重新粘贴管理员签发的凭据。'
+                ? (disconnected ? '' : '请先断开连接。') + '清除后，需要重新粘贴管理员签发的凭据。'
                 : '连接将断开。请在系统授权窗口中确认清理网络引擎与自启项。'}
             </p>
             <div className="buttons">
               <button autoFocus className="secondary" onClick={() => setConfirm(undefined)}>
                 取消
               </button>
-              <button
-                className="primary"
-                disabled={confirm === 'clear' && !disconnected}
+              {confirm === 'clear' && !disconnected ? (
+                <button className="secondary" disabled={data.connection.stage === 'stopping'}
+                  onClick={() => void run(api.disconnect)}>断开连接</button>
+              ) : <button
+                className="primary destructive"
                 onClick={() => {
                   const op = confirm
                   setConfirm(undefined)
@@ -198,10 +210,9 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
                 }}
               >
                 确认{confirm === 'clear' ? '清除' : '卸载'}
-              </button>
+              </button>}
             </div>
-          </section>
-        </div>
+          </dialog>
       )}
     </Page>
   )
