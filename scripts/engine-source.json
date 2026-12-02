@@ -1,10 +1,10 @@
 {
   "version": "2.7.1",
-  "unix_archives": {
-    "linux-x86_64": "8dc4f8576c7a4978c1f000630014b75ec88d172f6cb10935e72092ddd5ec7a9a",
-    "linux-aarch64": "7f4d78aefe7437d7f213089ac7184988665e9c4d1ff163b8ad08637c1c88bb0a",
-    "macos-x86_64": "26693f4aa684b4420c04dccfe282120df670dcb1100ead4ad82fe09c1a93ce15",
-    "macos-aarch64": "3a1f660237de475cba4a9644b95e04469c4f78c617c9a68e9cd7f41d9706f94d"
+  "unix_protoc": {
+    "linux-x86_64": "e9c129c176bb7df02546c4cd6185126ca53c89e7d2f09511e209319704b5dd7e",
+    "linux-aarch_64": "4a802ed23d70f7bad7eb19e5a3e724b3aa967250d572cadfd537c1ba939aee6a",
+    "osx-x86_64": "f9caa5b4d0b537acffb0ffd7d53225511a5574ef903fca550ea9e7600987f13b",
+    "osx-aarch_64": "a7b51b2113862690fa52c62f8891a6037bafb9db88d4f9924c486de9d9bb89d5"
   },
   "commit": "0d9c52b169dc2112687ddefcf571cd01d383193c",
   "source_sha256": "dd0ba6b726a843c3c25d2dcde4cac1002738c2246d70d647747c64adf21fc7b8",

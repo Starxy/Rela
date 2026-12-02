@@ -262,6 +262,10 @@ fn check_installed_service(manager: &mut Core, profile: &Profile) {
             let o = observe::read(&platform, None).unwrap();
             o.connection.stage == Stage::Connected && o.tun && o.matches && o.connected_peers > 0
         });
+        assert!(
+            std::net::TcpStream::connect(rela::engine::toml_gen::PORTAL).is_err(),
+            "the installed network service must use its private Unix socket"
+        );
         platform.stop_service().unwrap();
         assert_eq!(platform.service_state().unwrap(), ServiceState::Stopped);
     }

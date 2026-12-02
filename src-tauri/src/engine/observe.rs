@@ -1,7 +1,7 @@
 use super::{
     ServiceState,
-    cli_rpc::{self, Connection, Connector, Node, Route, Stage},
-    process::query,
+    cli_rpc::{self, Connection, Stage},
+    process::Readings,
     toml_gen::INSTANCE,
 };
 use crate::{platform::PlatformOps, protocol::Result};
@@ -35,16 +35,15 @@ pub fn read(p: &dyn PlatformOps, gateway: Option<Ipv4Addr>) -> Result<Observatio
         };
         return Ok(o);
     }
-    let (node, connectors, routes) = std::thread::scope(|s| {
-        let node = s.spawn(|| query::<Node>("node"));
-        let peers = s.spawn(|| query::<Vec<Connector>>("connector"));
-        let routes = query::<Vec<Route>>("route").unwrap_or_default();
-        (
-            node.join().unwrap().ok(),
-            peers.join().unwrap().unwrap_or_default(),
-            routes,
-        )
-    });
+    #[cfg(windows)]
+    let readings = super::process::readings(&super::assets::bundle()?, None);
+    #[cfg(unix)]
+    let readings = crate::platform::unix::readings()?;
+    let Readings {
+        node,
+        connectors,
+        routes,
+    } = readings;
     o.rpc = node.is_some();
     o.matches = node.as_ref().is_some_and(|n| n.inst_id == INSTANCE);
     o.ip = node.as_ref().and_then(|n| cli_rpc::ipv4(&n.ipv4_addr));

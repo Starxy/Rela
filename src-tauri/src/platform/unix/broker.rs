@@ -4,6 +4,7 @@ use crate::{
     engine::{
         Deployment, ServiceState, assets,
         cli_rpc::CONFLICT,
+        process::{self, Readings},
         toml_gen::{PORTAL, Profile},
     },
     protocol::{Result, STORAGE},
@@ -26,6 +27,7 @@ use zeroize::Zeroizing;
 #[derive(Serialize, Deserialize)]
 pub(super) enum Request<P> {
     Inspect,
+    Observe,
     Configure(P),
     Start,
     Stop,
@@ -35,6 +37,7 @@ pub(super) struct Status {
     pub state: ServiceState,
     pub deployment: Option<Deployment>,
     pub engine: String,
+    pub readings: Option<Readings>,
 }
 type Reply = std::result::Result<Status, ()>;
 fn socket() -> PathBuf {
@@ -48,13 +51,13 @@ fn limit(stream: &UnixStream) -> Result<()> {
         .and_then(|()| stream.set_write_timeout(timeout))
         .map_err(|_| SERVICE)
 }
-fn receive(stream: &UnixStream) -> Result<Zeroizing<Vec<u8>>> {
+fn receive(stream: &UnixStream, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
     let mut data = Zeroizing::new(Vec::new());
     stream
-        .take(65537)
+        .take(limit as u64 + 1)
         .read_to_end(&mut data)
         .map_err(|_| SERVICE)?;
-    if data.len() > 65536 {
+    if data.len() > limit {
         return Err(SERVICE);
     }
     Ok(data)
@@ -79,7 +82,11 @@ pub(super) fn request(op: Request<&Profile>) -> Result<Option<Status>> {
     limit(&stream)?;
     serde_json::to_writer(&mut stream, &op).map_err(|_| SERVICE)?;
     stream.shutdown(Shutdown::Write).map_err(|_| SERVICE)?;
-    let reply: Reply = serde_json::from_slice(&receive(&stream)?).map_err(|_| SERVICE)?;
+    let reply: Reply = serde_json::from_slice(&receive(
+        &stream,
+        3 * crate::config::schema::MAX_BYTES + 4096,
+    )?)
+    .map_err(|_| SERVICE)?;
     reply.map(Some).map_err(|_| SERVICE)
 }
 
@@ -125,8 +132,15 @@ impl Engine {
         {
             self.child = None;
         }
+        let socket = self.root.join("engine.sock");
+        let mut readings = None;
         match op {
             Request::Inspect => (),
+            Request::Observe => {
+                if self.child.is_some() {
+                    readings = Some(process::readings(Path::new(os::ENGINE_DIR), Some(&socket)));
+                }
+            }
             Request::Stop => self.stop()?,
             Request::Configure(profile) => {
                 let config = profile.render()?;
@@ -148,7 +162,8 @@ impl Engine {
                 {
                     return Err(SERVICE);
                 }
-                assets::verified(assets::CORE, Path::new(os::ENGINE_DIR))?;
+                assets::verify(Path::new(os::ENGINE_DIR))?;
+                super::install::remove_file(&socket)?;
                 self.child = Some(
                     Command::new(Path::new(os::ENGINE_DIR).join(assets::CORE))
                         .args(["--disable-env-parsing", "--config-file"])
@@ -162,6 +177,7 @@ impl Engine {
                         ])
                         .current_dir(&self.root)
                         .env_clear()
+                        .env("RELA_MANAGEMENT_SOCKET", &socket)
                         .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
                         .stdin(Stdio::null())
                         .stdout(Stdio::null())
@@ -179,6 +195,7 @@ impl Engine {
                 ServiceState::Stopped
             },
             deployment: self.metadata()?,
+            readings,
             engine: assets::hash(env!("RELA_ENGINE_MANIFEST").as_bytes()),
         })
     }
@@ -211,7 +228,7 @@ pub(super) fn serve(owner: u32) -> Result<()> {
         {
             continue;
         }
-        let result = receive(&stream)
+        let result = receive(&stream, 65536)
             .and_then(|b| serde_json::from_slice(&b).map_err(|_| SERVICE))
             .and_then(|op| engine.handle(op));
         let _ = serde_json::to_writer(&mut stream, &result.map_err(|_| ()));

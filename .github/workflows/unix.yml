@@ -24,13 +24,28 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libpcap-dev patchelf gnome-keyring
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libclang-dev cmake patchelf gnome-keyring
       - run: npm ci
+      - uses: actions/cache/restore@v4
+        id: engine
+        with:
+          path: src-tauri/binaries
+          key: native-engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/engine-source.json', 'scripts/prepare-easytier.mjs', 'scripts/easytier/**') }}
       - run: npm run prepare:core
+        if: steps.engine.outputs.cache-hit != 'true'
+        env:
+          RELA_ENGINE_TARGET: ${{ runner.temp }}/easytier-target
+      - uses: actions/cache/save@v4
+        if: steps.engine.outputs.cache-hit != 'true'
+        with:
+          path: src-tauri/binaries
+          key: ${{ steps.engine.outputs.cache-primary-key }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test with Linux Secret Service
         if: runner.os == 'Linux'

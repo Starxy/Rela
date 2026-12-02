@@ -19,6 +19,11 @@ fn main() {
     if os != "windows" && env::var("PROFILE").as_deref() == Ok("release") {
         let lock: serde_json::Value = serde_json::from_str(&digest).expect("invalid engine lock");
         assert_eq!(
+            lock["private_rpc"].as_u64(),
+            Some(1),
+            "请重新构建带私有管理接口的 EasyTier"
+        );
+        assert_eq!(
             lock["arch"].as_str(),
             env::var("CARGO_CFG_TARGET_ARCH").ok().as_deref(),
             "请为目标架构准备 EasyTier"

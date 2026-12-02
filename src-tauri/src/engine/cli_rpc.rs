@@ -2,21 +2,21 @@ use super::toml_gen::INSTANCE;
 use crate::protocol::{AppError, Result};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Serialize, Default)]
 pub struct Node {
     pub inst_id: String,
     #[serde(default)]
     pub ipv4_addr: String,
 }
 // serde discards the private node.config field without allocating or logging it.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Connector {
     #[serde(default)]
     url: Endpoint,
     #[serde(default = "connected_default")]
     status: serde_json::Value,
 }
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Serialize)]
 struct Endpoint {
     #[serde(default)]
     url: String,
@@ -30,7 +30,7 @@ impl Connector {
             && (self.status.as_i64() == Some(0) || self.status.as_str() == Some("CONNECTED"))
     }
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Route {
     #[serde(default)]
     pub ipv4: String,

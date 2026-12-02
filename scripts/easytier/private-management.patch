@@ -1,0 +1,14 @@
+--- a/easytier/src/proto/rpc/mod.rs
++++ b/easytier/src/proto/rpc/mod.rs
+@@ -1,0 +2 @@
++pub mod local_management;
+--- a/easytier/src/easytier-cli.rs
++++ b/easytier/src/easytier-cli.rs
+@@ -81 +81 @@
+-        rpc::standalone::{RuntimeRpcClient, runtime_rpc_client},
++        rpc::local_management::{RuntimeRpcClient, runtime_rpc_client},
+--- a/easytier/src/rpc_service/api.rs
++++ b/easytier/src/rpc_service/api.rs
+@@ -17 +17 @@
+-        rpc::standalone::{RuntimeRpcListener, runtime_rpc_listener},
++        rpc::local_management::{RuntimeRpcListener, runtime_rpc_listener},

@@ -108,7 +108,13 @@ fn maintain(mode: &str, user: Option<u32>) -> Result<()> {
                 os::reload()?;
             }
             if root.try_exists().map_err(|_| STORAGE)? {
-                for name in ["control.sock", "core.toml", "deployed.json", "owner"] {
+                for name in [
+                    "control.sock",
+                    "engine.sock",
+                    "core.toml",
+                    "deployed.json",
+                    "owner",
+                ] {
                     remove_file(&root.join(name))?;
                 }
                 fs::remove_dir(root).map_err(|_| STORAGE)?;

@@ -31,26 +31,44 @@ async function put(dest, bytes) {
 if (process.platform === 'linux' || process.platform === 'darwin') {
   const os = process.platform === 'darwin' ? 'macos' : 'linux'
   const arch = { x64: 'x86_64', arm64: 'aarch64' }[process.arch]
-  const platform = os + '-' + arch
-  const digest = lock.unix_archives[platform]
-  if (!digest) throw new Error('缺少该平台的 EasyTier 发行归档 ' + platform)
-  const name = 'easytier-' + platform
-  const zip = name + '-v' + lock.version + '.zip'
+  const variant = (os === 'macos' ? 'osx' : os) + '-' + (arch === 'aarch64' ? 'aarch_64' : arch)
+  const digest = lock.unix_protoc[variant]
+  if (!digest) throw new Error('此平台没有受支持的引擎构建工具 ' + variant)
+  const zip = 'protoc-32.1-' + variant + '.zip'
   const dest = path.join(root, 'src-tauri/binaries', os)
-  await Promise.all([cache, dest].map(dir => mkdir(dir, { recursive: true })))
-  const archive = await pinned(zip, 'https://github.com/EasyTier/EasyTier/releases/download/v' + lock.version + '/' + zip, digest)
-  const files = {}
-  for (const file of ['easytier-core', 'easytier-cli']) {
-    const bytes = run('unzip', ['-p', archive, name + '/' + file], { maxBuffer: 128 * 1024 * 1024 })
-    const executable = path.join(dest, file)
-    await put(executable, bytes)
-    await chmod(executable, 0o755)
-    const version = run(executable, ['--version'], { encoding: 'utf8', timeout: 5000 })
-    if (!version.includes(lock.version)) throw new Error('网络引擎版本校验失败')
-    files[file] = hash(bytes)
+  await Promise.all([cache, dest, build].map(dir => mkdir(dir, { recursive: true })))
+  const tag = 'v' + lock.version
+  const [source, protoc] = await Promise.all([
+    pinned('easytier-' + tag + '-source.tar.gz', 'https://codeload.github.com/EasyTier/EasyTier/tar.gz/refs/tags/' + tag, lock.source_sha256),
+    pinned(zip, 'https://github.com/protocolbuffers/protobuf/releases/download/v32.1/' + zip, digest)
+  ])
+  const dir = await mkdtemp(path.join(build, 'unix-'))
+  try {
+    run('tar', ['-xzf', source, '--strip-components', '1', '-C', dir])
+    run('patch', ['-p1', '-i', path.join(root, 'scripts/easytier/private-management.patch')], { cwd: dir, stdio: 'inherit' })
+    await cp(path.join(root, 'scripts/easytier/local_management.rs'), path.join(dir, 'easytier/src/proto/rpc/local_management.rs'))
+    const tools = path.join(dir, 'protoc')
+    run('unzip', ['-qo', protoc, '-d', tools])
+    const target = process.env.RELA_ENGINE_TARGET || path.join(build, 'cargo-' + variant)
+    const env = { ...process.env, CARGO_TARGET_DIR: target, PROTOC: path.join(tools, 'bin/protoc'),
+      PROTOC_INCLUDE: path.join(tools, 'include'), CARGO_PROFILE_RELEASE_LTO: 'thin', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' }
+    run('cargo', ['+stable', 'build', '--release', '--locked', '-p', 'easytier', '--bin', 'easytier-core', '--bin', 'easytier-cli',
+      '--no-default-features', '--features', lock.features.join(',')], { cwd: dir, env, stdio: 'inherit' })
+    const files = {}
+    for (const file of ['easytier-core', 'easytier-cli']) {
+      const bytes = await readFile(path.join(target, 'release', file))
+      const executable = path.join(dest, file)
+      await put(executable, bytes)
+      await chmod(executable, 0o755)
+      const version = run(executable, ['--version'], { encoding: 'utf8', timeout: 5000 })
+      if (!version.includes(lock.version)) throw new Error('网络引擎版本校验失败')
+      files[file] = hash(bytes)
+    }
+    await put(path.join(dest, 'engine-lock.json'), JSON.stringify({ version: lock.version, commit: lock.commit, arch, private_rpc: 1, files }))
+  } finally {
+    if (path.dirname(await realpath(dir)) === await realpath(build)) await rm(dir, { recursive: true, force: true })
   }
-  await put(path.join(dest, 'engine-lock.json'), JSON.stringify({ version: lock.version, arch, files }))
-  console.log('已校验 ' + platform + ' 网络引擎。')
+  console.log('已构建并校验 ' + os + '-' + arch + ' 网络引擎。')
   process.exit(0)
 }
 if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('此平台没有可用的网络引擎。')

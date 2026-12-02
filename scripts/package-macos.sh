@@ -13,6 +13,7 @@ ditto "$app" "$root/Applications/Rela.app"
 binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
 install -m 0755 "$app/Contents/MacOS/$binary" "$helper/rela"
 install -m 0755 "$app/Contents/Resources/engine/easytier-core" "$helper/easytier-core"
+install -m 0755 "$app/Contents/Resources/engine/easytier-cli" "$helper/easytier-cli"
 install -m 0755 src-tauri/installer/macos/postinstall "$work/scripts/postinstall"
 pkgbuild --analyze --root "$root" "$work/components.plist"
 /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$work/components.plist"
