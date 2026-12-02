@@ -27,7 +27,7 @@ impl Http {
         Client::builder()
             .https_only(true)
             .redirect(Policy::limited(3))
-            .user_agent("Rela/0.2.0")
+            .user_agent(concat!("Rela/", env!("CARGO_PKG_VERSION")))
             .build()
             .map(Self)
             .map_err(|_| SYNC)
