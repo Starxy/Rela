@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#176650"/><path d="M20 45V19h13a9 9 0 0 1 0 18H20m12 0 12 8" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Rela</title>
+  <desc id="desc">一根蓝色网线弯成大写 R，右下笔画末端是带金色触点的网线插头。</desc>
+  <g color="#4264d4">
+    <path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"
+          d="M18 105l10-65c2-13 12-21 25-21h9c20 0 32 11 29 25-3 15-18 23-36 23H25c18 0 30 7 42 21l4 5c7 8 14 11 22 11"/>
+    <path fill="currentColor"
+          d="M89 97h6v-4h10l-5.4-5a1.9 1.9 0 0 1 2.6-2.8L112 93h9a2 2 0 0 1 2 2v19a2 2 0 0 1-2 2H95v-4h-6Z"/>
+  </g>
+  <path fill="#ffc35a" d="M114 96h9v2.8h-9zm0 4.8h9v2.8h-9zm0 4.8h9v2.8h-9zm0 4.8h9v2.8h-9Z"/>
+</svg>

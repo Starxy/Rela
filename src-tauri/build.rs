@@ -2,6 +2,8 @@ use std::{env, fs};
 fn main() {
     let path = "binaries/engine-lock.json";
     println!("cargo:rerun-if-changed={path}");
+    // Tauri embeds the Windows icon when this build script runs.
+    println!("cargo:rerun-if-changed=../assets/icons/icon.ico");
     let digest = fs::read_to_string(path).unwrap_or_else(|_| {
         assert_ne!(
             env::var("PROFILE").as_deref(),

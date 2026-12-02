@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="352" viewBox="0 0 1280 352"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Rela</title>
+  <desc id="desc">Rela 的首字母由一根蓝色网线弯成，线尾露出插头与金色触点。其余三个字母延续网线的弧度。</desc>
+  <style>
+    .paper { fill: #fcfbf7 }
+    .coil { stroke: #e5eaf6 }
+    .cable { color: #4264d4 }
+    .contacts { fill: #ffc35a }
+    .letters { stroke: #202b42 }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #192134 }
+      .coil { stroke: #27344f }
+      .cable { color: #7897ff }
+      .contacts { fill: #ffe0a1 }
+      .letters { stroke: #f1f4fc }
+    }
+  </style>
+  <rect class="paper" width="1280" height="352"/>
+  <path class="coil" fill="none" stroke-width="22" stroke-linecap="round" aria-hidden="true"
+        d="M-65 108h44c73 0 125 52 125 117 0 36-22 60-52 60-26 0-43-18-43-40 0-23 19-41 44-41 42 0 62 38 91 92 33 61 79 91 142 91h764c73 0 122-48 122-115v-36c0-60 42-104 109-104h56"/>
+
+  <g transform="translate(380 73) scale(1.62)">
+    <!-- The standalone icon is the first letter of the wordmark. -->
+    <g class="cable">
+      <path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"
+            d="M18 105l10-65c2-13 12-21 25-21h9c20 0 32 11 29 25-3 15-18 23-36 23H25c18 0 30 7 42 21l4 5c7 8 14 11 22 11"/>
+      <path fill="currentColor"
+            d="M89 97h6v-4h10l-5.4-5a1.9 1.9 0 0 1 2.6-2.8L112 93h9a2 2 0 0 1 2 2v19a2 2 0 0 1-2 2H95v-4h-6Z"/>
+    </g>
+    <path class="contacts" d="M114 96h9v2.8h-9zm0 4.8h9v2.8h-9zm0 4.8h9v2.8h-9zm0 4.8h9v2.8h-9Z"/>
+    <g class="letters" transform="translate(129)" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M53 97c-5 5-12 8-20 8-17 0-28-11-27-27 1-18 14-32 31-32 15 0 24 10 23 24L8 78"/>
+      <path d="M95 20 84 88c-2 11 1 17 10 17h2"/>
+      <path d="m175 48-9 57m5-34c1-15-8-25-23-25-17 0-30 14-31 33-1 15 8 26 22 26 17 0 30-15 32-34Z"/>
+    </g>
+  </g>
+</svg>
