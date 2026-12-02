@@ -3,7 +3,8 @@
     "targets": ["app"],
     "resources": {
       "binaries/macos/easytier-core": "engine/easytier-core",
-      "binaries/macos/easytier-cli": "engine/easytier-cli"
+      "binaries/macos/easytier-cli": "engine/easytier-cli",
+      "../scripts/easytier/": "third-party-sources/easytier/"
     }
   }
 }

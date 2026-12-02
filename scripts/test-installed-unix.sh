@@ -18,6 +18,18 @@ esac
 test -x "$helper"
 test -x "$resource/easytier-cli"
 test -x "$resource/easytier-core"
+if [ "$(uname -s)" = Linux ]; then
+    xvfb-run -a dbus-run-session -- sh -ec '
+        /usr/bin/rela &
+        app=$!
+        trap "kill $app 2>/dev/null || true" EXIT
+        timeout 30 xdotool search --sync --onlyvisible --pid "$app" --name "^Rela$"
+        cargo test --locked --test unix_desktop -- --ignored'
+else
+    open /Applications/Rela.app
+    swift scripts/test-macos-window.swift
+    cargo test --locked --test unix_desktop -- --ignored
+fi
 sudo "$helper" --network-install "$(id -u)"
 trap 'sudo "$helper" --network-remove' EXIT
 i=0

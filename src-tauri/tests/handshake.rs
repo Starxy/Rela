@@ -258,10 +258,27 @@ fn check_installed_service(manager: &mut Core, profile: &Profile) {
     // Exercise both manual deployment and the saved profile's unattended reconnect.
     for interactive in [true, false] {
         activate(&platform, profile, interactive, |_| (), || true).unwrap();
-        wait(manager, || {
+        let deadline = Instant::now() + Duration::from_secs(45);
+        loop {
             let o = observe::read(&platform, None).unwrap();
-            o.connection.stage == Stage::Connected && o.tun && o.matches && o.connected_peers > 0
-        });
+            if o.connection.stage == Stage::Connected && o.tun && o.matches && o.connected_peers > 0
+            {
+                break;
+            }
+            assert!(manager.child.try_wait().unwrap().is_none());
+            assert!(
+                Instant::now() < deadline,
+                "installed service {:?}, stage {:?}, RPC {}, instance {}, peers {}, IPv4 {:?}, tunnel {}",
+                o.service,
+                o.connection.stage,
+                o.rpc,
+                o.matches,
+                o.connected_peers,
+                o.ip,
+                o.tun
+            );
+            thread::sleep(Duration::from_millis(250));
+        }
         assert!(
             std::net::TcpStream::connect(rela::engine::toml_gen::PORTAL).is_err(),
             "the installed network service must use its private Unix socket"

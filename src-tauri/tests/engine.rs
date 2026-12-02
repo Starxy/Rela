@@ -135,7 +135,7 @@ fn only_manual_first_use_or_a_changed_profile_can_elevate() {
     assert!(fake.calls.lock().unwrap().is_empty());
     activate(&fake, &p, true, |_| {}, || true).unwrap();
     activate(&fake, &p, false, |_| {}, || true).unwrap();
-    p.device_name.push('2');
+    p.device_name = "changed-test-device".into();
     activate(&fake, &p, true, |_| {}, || true).unwrap();
     assert_eq!(
         *fake.calls.lock().unwrap(),

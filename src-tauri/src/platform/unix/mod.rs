@@ -81,7 +81,12 @@ impl PlatformOps for Native {
         }
         let until = Instant::now() + Duration::from_secs(10);
         loop {
-            if broker::request(broker::Request::Configure(profile))?.is_some() {
+            if broker::request(broker::Request::Configure {
+                profile,
+                engine: engine.clone(),
+            })?
+            .is_some()
+            {
                 return Ok(());
             }
             if Instant::now() >= until {

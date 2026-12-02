@@ -28,7 +28,7 @@ use zeroize::Zeroizing;
 pub(super) enum Request<P> {
     Inspect,
     Observe,
-    Configure(P),
+    Configure { profile: P, engine: String },
     Start,
     Stop,
 }
@@ -142,7 +142,10 @@ impl Engine {
                 }
             }
             Request::Stop => self.stop()?,
-            Request::Configure(profile) => {
+            Request::Configure { profile, engine } => {
+                if engine != assets::hash(env!("RELA_ENGINE_MANIFEST").as_bytes()) {
+                    return Err(SERVICE);
+                }
                 let config = profile.render()?;
                 let deployment = Deployment::desired(&profile, self.owner.to_string())?;
                 self.stop()?;

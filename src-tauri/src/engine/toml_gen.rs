@@ -48,6 +48,22 @@ impl Profile {
         // Darwin assigns the next available utun device.
         #[cfg(not(target_os = "macos"))]
         text.push_str("dev_name = \"Rela\"\n");
+        // Pinning the outbound connection to a physical NIC makes a local peer
+        // unreachable on a desktop with an active Ethernet or Wi-Fi interface.
+        #[cfg(unix)]
+        if self.peers.iter().any(|peer| {
+            url::Url::parse(peer).is_ok_and(|url| {
+                url.host_str().is_some_and(|host| {
+                    host.eq_ignore_ascii_case("localhost")
+                        || host
+                            .trim_matches(['[', ']'])
+                            .parse::<std::net::IpAddr>()
+                            .is_ok_and(|ip| ip.is_loopback())
+                })
+            })
+        }) {
+            text.push_str("bind_device = false\n");
+        }
         for peer in &self.peers {
             text.push_str(&format!("\n[[peer]]\nuri = {}\n", quote(peer)));
         }

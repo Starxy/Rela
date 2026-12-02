@@ -87,6 +87,17 @@ pub fn run() {
             commands::ignore_update,
             commands::open_release_page
         ])
-        .run(tauri::generate_context!())
-        .expect("无法启动 Rela");
+        .build(tauri::generate_context!())
+        .expect("无法启动 Rela")
+        .run(|app, event| match event {
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => tray::show(app, None),
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if app.try_state::<engine::worker::Control>().is_some() => {
+                api.prevent_exit();
+                let _ = engine::worker::submit(app, engine::worker::Action::Quit);
+            }
+            _ => (),
+        });
 }

@@ -124,8 +124,31 @@ pub fn open_resource(r: &Resource) -> Result<()> {
             url.path_segments_mut()
                 .map_err(|_| INVALID)?
                 .clear()
-                .extend(r.address[2..].split('\\').skip(1));
-            launch(os::OPENER, &[url.as_str()])
+                .extend(r.address[2..].split('\\').skip(1))
+                .push("");
+            #[cfg(target_os = "macos")]
+            {
+                launch(os::OPENER, &["-a", "Finder", url.as_str()])
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let folders = serde_json::to_string(&[url.as_str()]).map_err(|_| INVALID)?;
+                launch(
+                    "/usr/bin/gdbus",
+                    &[
+                        "call",
+                        "--session",
+                        "--dest",
+                        "org.freedesktop.FileManager1",
+                        "--object-path",
+                        "/org/freedesktop/FileManager1",
+                        "--method",
+                        "org.freedesktop.FileManager1.ShowFolders",
+                        &folders,
+                        "",
+                    ],
+                )
+            }
         }
         Kind::Ssh => {
             let port = r.port.ok_or(INVALID)?;
