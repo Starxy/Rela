@@ -20,6 +20,7 @@ pub fn run() {
             }
         }))
         .setup(|app| {
+            engine::assets::set_resources(app.path().resource_dir()?);
             let paths = paths::Paths::current()?;
             let minimized = std::env::args_os().any(|a| a == "--minimized");
             let builder =

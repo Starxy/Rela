@@ -28,7 +28,6 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
     "icon": [
       "../assets/icons/32x32.png",
       "../assets/icons/128x128.png",
@@ -38,20 +37,8 @@
       "../assets/icons/icon.ico"
     ],
     "resources": {
-      "binaries/easytier/easytier-core.exe": "engine/easytier-core.exe",
-      "binaries/easytier/easytier-cli.exe": "engine/easytier-cli.exe",
-      "binaries/easytier/wintun.dll": "engine/wintun.dll",
       "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
       "../third-party-licenses/": "third-party-licenses/"
-    },
-    "windows": {
-      "nsis": {
-        "installMode": "perMachine",
-        "installerHooks": "installer/hooks.nsh",
-        "languages": ["SimpChinese", "English"],
-        "installerIcon": "../assets/icons/icon.ico",
-        "uninstallerIcon": "../assets/icons/icon.ico"
-      }
     }
   }
 }

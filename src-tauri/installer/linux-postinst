@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    chmod 0755 /usr/lib/Rela/engine/easytier-core /usr/lib/Rela/engine/easytier-cli
+    /usr/bin/rela --network-refresh
+fi

@@ -38,13 +38,16 @@ impl Profile {
         let public = public_key(self.key.expose())?;
         let quote = |s: &str| toml::Value::String(s.into()).to_string();
         let mut text = Zeroizing::new(format!(
-            "instance_name = \"rela\"\ninstance_id = \"{INSTANCE}\"\nhostname = {}\ndhcp = true\nlisteners = []\n\n[network_identity]\nnetwork_name = {}\n\n[secure_mode]\nenabled = true\nlocal_private_key = \"{}\"\nlocal_public_key = \"{public}\"\n\n[flags]\nprivate_mode = {}\ndisable_p2p = {}\ndev_name = \"Rela\"\n",
+            "instance_name = \"rela\"\ninstance_id = \"{INSTANCE}\"\nhostname = {}\ndhcp = true\nlisteners = []\n\n[network_identity]\nnetwork_name = {}\n\n[secure_mode]\nenabled = true\nlocal_private_key = \"{}\"\nlocal_public_key = \"{public}\"\n\n[flags]\nprivate_mode = {}\ndisable_p2p = {}\n",
             quote(&self.device_name),
             quote(&self.network),
             self.key.expose(),
             self.private_mode,
             self.disable_p2p
         ));
+        // Darwin assigns the next available utun device.
+        #[cfg(not(target_os = "macos"))]
+        text.push_str("dev_name = \"Rela\"\n");
         for peer in &self.peers {
             text.push_str(&format!("\n[[peer]]\nuri = {}\n", quote(peer)));
         }

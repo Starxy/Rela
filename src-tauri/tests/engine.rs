@@ -36,7 +36,10 @@ fn credential_profile_uses_rfc7748_public_key_and_no_shared_password() {
     let value: toml::Table = toml::from_str(&text).unwrap();
     assert_eq!(value["instance_id"].as_str(), Some(INSTANCE));
     assert!(!text.contains("network_secret"));
-    assert_eq!(value["flags"]["dev_name"].as_str(), Some("Rela"));
+    assert_eq!(
+        value["flags"].get("dev_name").and_then(toml::Value::as_str),
+        (!cfg!(target_os = "macos")).then_some("Rela")
+    );
 }
 #[test]
 fn connected_requires_every_signal_and_never_exposes_the_node_config() {

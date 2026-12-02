@@ -1,10 +1,14 @@
 use std::{env, fs};
 fn main() {
-    let path = "binaries/engine-lock.json";
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let path = match os.as_str() {
+        "windows" => "binaries/engine-lock.json".to_owned(),
+        _ => format!("binaries/{os}/engine-lock.json"),
+    };
     println!("cargo:rerun-if-changed={path}");
     // Tauri embeds the Windows icon when this build script runs.
     println!("cargo:rerun-if-changed=../assets/icons/icon.ico");
-    let digest = fs::read_to_string(path).unwrap_or_else(|_| {
+    let digest = fs::read_to_string(&path).unwrap_or_else(|_| {
         assert_ne!(
             env::var("PROFILE").as_deref(),
             Ok("release"),
@@ -12,6 +16,14 @@ fn main() {
         );
         r#"{"version":"2.7.1","files":{}}"#.into()
     });
+    if os != "windows" && env::var("PROFILE").as_deref() == Ok("release") {
+        let lock: serde_json::Value = serde_json::from_str(&digest).expect("invalid engine lock");
+        assert_eq!(
+            lock["arch"].as_str(),
+            env::var("CARGO_CFG_TARGET_ARCH").ok().as_deref(),
+            "请为目标架构准备 EasyTier"
+        );
+    }
     println!("cargo:rustc-env=RELA_ENGINE_MANIFEST={}", digest.trim());
     tauri_build::build()
 }

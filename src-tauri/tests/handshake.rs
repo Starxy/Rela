@@ -1,5 +1,4 @@
 //! Exercises the shipped binaries and production profile / RPC parser on loopback only.
-#![cfg(windows)]
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rela::{
     config::store::Secret,
@@ -15,7 +14,6 @@ use std::{
     fs,
     io::{BufRead, BufReader},
     net::TcpListener,
-    os::windows::process::CommandExt,
     path::Path,
     process::{Child, Command, Stdio},
     sync::{
@@ -47,7 +45,9 @@ impl Drop for Core {
 fn start(work: &Path, dir: &Path, name: &str, rpc: &str, body: &str) -> Core {
     let file = work.join(format!("{name}.toml"));
     fs::write(&file, body).unwrap();
-    let mut cmd = Command::new(dir.join("easytier-core.exe"));
+    let mut cmd = Command::new(dir.join(assets::CORE));
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x08000000);
     if name != "manager" {
         cmd.arg("--no-listener");
     }
@@ -62,7 +62,6 @@ fn start(work: &Path, dir: &Path, name: &str, rpc: &str, body: &str) -> Core {
             "--console-log-level",
             "warn",
         ])
-        .creation_flags(0x08000000)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -137,6 +136,7 @@ fn issued_key(value: &Value) -> Option<&str> {
 #[test]
 fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
     // Suppress loader dialogs in this test process tree (no system-wide setting).
+    #[cfg(windows)]
     unsafe {
         windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003);
     }

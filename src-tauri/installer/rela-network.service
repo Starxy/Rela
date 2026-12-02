@@ -1,0 +1,19 @@
+[Unit]
+Description=Rela network service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/rela --network-broker
+Restart=on-failure
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=5
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rela-network
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

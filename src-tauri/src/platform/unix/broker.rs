@@ -1,0 +1,221 @@
+use super::{SERVICE, os};
+use crate::{
+    config::store::atomic,
+    engine::{
+        Deployment, ServiceState, assets,
+        cli_rpc::CONFLICT,
+        toml_gen::{PORTAL, Profile},
+    },
+    protocol::{Result, STORAGE},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    net::Shutdown,
+    os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+use zeroize::Zeroizing;
+
+#[derive(Serialize, Deserialize)]
+pub(super) enum Request<P> {
+    Inspect,
+    Configure(P),
+    Start,
+    Stop,
+}
+#[derive(Serialize, Deserialize)]
+pub(super) struct Status {
+    pub state: ServiceState,
+    pub deployment: Option<Deployment>,
+    pub engine: String,
+}
+type Reply = std::result::Result<Status, ()>;
+fn socket() -> PathBuf {
+    Path::new(os::ROOT).join("control.sock")
+}
+
+fn limit(stream: &UnixStream) -> Result<()> {
+    let timeout = Some(Duration::from_secs(5));
+    stream
+        .set_read_timeout(timeout)
+        .and_then(|()| stream.set_write_timeout(timeout))
+        .map_err(|_| SERVICE)
+}
+fn receive(stream: &UnixStream) -> Result<Zeroizing<Vec<u8>>> {
+    let mut data = Zeroizing::new(Vec::new());
+    stream
+        .take(65537)
+        .read_to_end(&mut data)
+        .map_err(|_| SERVICE)?;
+    if data.len() > 65536 {
+        return Err(SERVICE);
+    }
+    Ok(data)
+}
+pub(super) fn request(op: Request<&Profile>) -> Result<Option<Status>> {
+    let mut stream = match UnixStream::connect(socket()) {
+        Ok(s) => s,
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(CONFLICT),
+        Err(_) => return Err(SERVICE),
+    };
+    if os::peer_uid(&stream)? != 0 {
+        return Err(CONFLICT);
+    }
+    limit(&stream)?;
+    serde_json::to_writer(&mut stream, &op).map_err(|_| SERVICE)?;
+    stream.shutdown(Shutdown::Write).map_err(|_| SERVICE)?;
+    let reply: Reply = serde_json::from_slice(&receive(&stream)?).map_err(|_| SERVICE)?;
+    reply.map(Some).map_err(|_| SERVICE)
+}
+
+struct Engine {
+    root: PathBuf,
+    owner: u32,
+    child: Option<Child>,
+}
+impl Engine {
+    fn metadata(&self) -> Result<Option<Deployment>> {
+        match fs::read(self.root.join("deployed.json")) {
+            Ok(data) => serde_json::from_slice(&data).map(Some).map_err(|_| STORAGE),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(STORAGE),
+        }
+    }
+    fn stop(&mut self) -> Result<()> {
+        if let Some(child) = &mut self.child {
+            if child.try_wait().map_err(|_| SERVICE)?.is_none() {
+                // Give EasyTier time to release the tunnel and routes.
+                unsafe {
+                    libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
+                }
+                let end = Instant::now() + Duration::from_secs(2);
+                while child.try_wait().map_err(|_| SERVICE)?.is_none() {
+                    if Instant::now() >= end {
+                        child
+                            .kill()
+                            .and_then(|()| child.wait())
+                            .map_err(|_| SERVICE)?;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+            }
+            self.child = None;
+        }
+        Ok(())
+    }
+    fn handle(&mut self, op: Request<Profile>) -> Result<Status> {
+        if let Some(child) = &mut self.child
+            && child.try_wait().map_err(|_| SERVICE)?.is_some()
+        {
+            self.child = None;
+        }
+        match op {
+            Request::Inspect => (),
+            Request::Stop => self.stop()?,
+            Request::Configure(profile) => {
+                let config = profile.render()?;
+                let deployment = Deployment::desired(&profile, self.owner.to_string())?;
+                self.stop()?;
+                atomic(&self.root.join("core.toml"), config.as_bytes())?;
+                atomic(
+                    &self.root.join("deployed.json"),
+                    &serde_json::to_vec(&deployment).map_err(|_| STORAGE)?,
+                )?;
+            }
+            Request::Start if self.child.is_none() => {
+                let meta = self.metadata()?.ok_or(SERVICE)?;
+                let config = self.root.join("core.toml");
+                if meta.authorized_user_sid != self.owner.to_string()
+                    || meta.config_sha256
+                        != assets::hash(&Zeroizing::new(fs::read(&config).map_err(|_| STORAGE)?))
+                    || meta.engine_sha256 != assets::hash(env!("RELA_ENGINE_MANIFEST").as_bytes())
+                {
+                    return Err(SERVICE);
+                }
+                assets::verified(assets::CORE, Path::new(os::ENGINE_DIR))?;
+                self.child = Some(
+                    Command::new(Path::new(os::ENGINE_DIR).join(assets::CORE))
+                        .args(["--disable-env-parsing", "--config-file"])
+                        .arg(config)
+                        .args([
+                            "--rpc-portal",
+                            PORTAL,
+                            "--rpc-portal-whitelist",
+                            "127.0.0.1/32",
+                            "--no-listener",
+                        ])
+                        .current_dir(&self.root)
+                        .env_clear()
+                        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                        .map_err(|_| SERVICE)?,
+                );
+            }
+            Request::Start => (),
+        }
+        Ok(Status {
+            state: if self.child.is_some() {
+                ServiceState::Running
+            } else {
+                ServiceState::Stopped
+            },
+            deployment: self.metadata()?,
+            engine: assets::hash(env!("RELA_ENGINE_MANIFEST").as_bytes()),
+        })
+    }
+}
+
+pub(super) fn serve(owner: u32) -> Result<()> {
+    let path = socket();
+    super::install::remove_file(&path)?;
+    // Bind privately, then grant this desktop user access. Check peer credentials on
+    // every connection as Unix socket mode enforcement differs between kernels.
+    unsafe {
+        libc::umask(0o077);
+    }
+    let listener = UnixListener::bind(&path).map_err(|_| SERVICE)?;
+    std::os::unix::fs::chown(&path, Some(owner), None).map_err(|_| SERVICE)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|_| SERVICE)?;
+    let mut engine = Engine {
+        root: PathBuf::from(os::ROOT),
+        owner,
+        child: None,
+    };
+    for stream in listener.incoming() {
+        let mut stream = match stream {
+            Ok(s) => s,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(SERVICE),
+        };
+        if !matches!(os::peer_uid(&stream), Ok(id) if id == owner || id == 0)
+            || limit(&stream).is_err()
+        {
+            continue;
+        }
+        let result = receive(&stream)
+            .and_then(|b| serde_json::from_slice(&b).map_err(|_| SERVICE))
+            .and_then(|op| engine.handle(op));
+        let _ = serde_json::to_writer(&mut stream, &result.map_err(|_| ()));
+        let _ = stream.flush();
+    }
+    Ok(())
+}

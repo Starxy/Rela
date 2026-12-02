@@ -12,7 +12,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use toml_gen::Profile;
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ServiceState {
     NotInstalled,

@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "targets": ["deb"],
+    "resources": {
+      "binaries/linux/easytier-core": "engine/easytier-core",
+      "binaries/linux/easytier-cli": "engine/easytier-cli"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libayatana-appindicator3-1", "libpcap0.8", "default-dbus-session-bus | dbus-session-bus", "gnome-keyring | org.freedesktop.secrets", "pkexec | policykit-1", "systemd", "iproute2", "iputils-ping", "xdg-utils", "xclip", "wl-clipboard", "openssh-client"],
+        "preRemoveScript": "installer/linux-prerm",
+        "postInstallScript": "installer/linux-postinst"
+      }
+    }
+  }
+}

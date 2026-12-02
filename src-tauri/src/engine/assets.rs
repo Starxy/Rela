@@ -5,8 +5,24 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{LazyLock, OnceLock},
 };
+
+pub const CORE: &str = if cfg!(windows) {
+    "easytier-core.exe"
+} else {
+    "easytier-core"
+};
+pub const CLI: &str = if cfg!(windows) {
+    "easytier-cli.exe"
+} else {
+    "easytier-cli"
+};
+static RESOURCES: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_resources(dir: PathBuf) {
+    let _ = RESOURCES.set(dir);
+}
 
 pub const INTEGRITY: AppError = AppError::new(
     "engine_integrity_failed",
@@ -24,13 +40,29 @@ pub fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 pub fn bundle() -> Result<PathBuf> {
-    let exe = std::env::current_exe().map_err(|_| INTEGRITY)?;
-    let path = exe.parent().ok_or(INTEGRITY)?.join("engine");
-    #[cfg(debug_assertions)]
-    if !path.exists() {
-        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries/easytier"));
+    if let Some(dir) = RESOURCES.get() {
+        let path = dir.join("engine");
+        if !cfg!(debug_assertions) || path.join(CLI).is_file() {
+            return Ok(path);
+        }
     }
-    Ok(path)
+    #[cfg(debug_assertions)]
+    {
+        let os = if cfg!(windows) {
+            "easytier"
+        } else {
+            std::env::consts::OS
+        };
+        Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join(os))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        // The Windows installer helper runs before Tauri initializes.
+        let exe = std::env::current_exe().map_err(|_| INTEGRITY)?;
+        Ok(exe.parent().ok_or(INTEGRITY)?.join("engine"))
+    }
 }
 pub fn verified(name: &str, dir: &Path) -> Result<Vec<u8>> {
     let expected = LOCK.files.get(name).ok_or(INTEGRITY)?;
@@ -41,8 +73,10 @@ pub fn verified(name: &str, dir: &Path) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 pub fn verify(dir: &Path) -> Result<()> {
-    for name in ["easytier-core.exe", "easytier-cli.exe", "wintun.dll"] {
+    for name in [CORE, CLI] {
         verified(name, dir)?;
     }
+    #[cfg(windows)]
+    verified("wintun.dll", dir)?;
     Ok(())
 }

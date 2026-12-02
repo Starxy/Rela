@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { verifyEnginePe } from './engine-pe.mjs'
@@ -28,7 +28,32 @@ async function put(dest, bytes) {
   try { await writeFile(tmp, bytes, { flag: 'wx' }); await rename(tmp, dest) }
   finally { await rm(tmp, { force: true }) }
 }
-if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('请在 Windows x64 上构建网络引擎。')
+if (process.platform === 'linux' || process.platform === 'darwin') {
+  const os = process.platform === 'darwin' ? 'macos' : 'linux'
+  const arch = { x64: 'x86_64', arm64: 'aarch64' }[process.arch]
+  const platform = os + '-' + arch
+  const digest = lock.unix_archives[platform]
+  if (!digest) throw new Error('缺少该平台的 EasyTier 发行归档 ' + platform)
+  const name = 'easytier-' + platform
+  const zip = name + '-v' + lock.version + '.zip'
+  const dest = path.join(root, 'src-tauri/binaries', os)
+  await Promise.all([cache, dest].map(dir => mkdir(dir, { recursive: true })))
+  const archive = await pinned(zip, 'https://github.com/EasyTier/EasyTier/releases/download/v' + lock.version + '/' + zip, digest)
+  const files = {}
+  for (const file of ['easytier-core', 'easytier-cli']) {
+    const bytes = run('unzip', ['-p', archive, name + '/' + file], { maxBuffer: 128 * 1024 * 1024 })
+    const executable = path.join(dest, file)
+    await put(executable, bytes)
+    await chmod(executable, 0o755)
+    const version = run(executable, ['--version'], { encoding: 'utf8', timeout: 5000 })
+    if (!version.includes(lock.version)) throw new Error('网络引擎版本校验失败')
+    files[file] = hash(bytes)
+  }
+  await put(path.join(dest, 'engine-lock.json'), JSON.stringify({ version: lock.version, arch, files }))
+  console.log('已校验 ' + platform + ' 网络引擎。')
+  process.exit(0)
+}
+if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('此平台没有可用的网络引擎。')
 await Promise.all([cache, build, engine].map(dir => mkdir(dir, { recursive: true })))
 const tag = 'v' + lock.version
 const releaseName = 'easytier-windows-x86_64-' + tag + '.zip'

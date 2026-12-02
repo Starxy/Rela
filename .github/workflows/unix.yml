@@ -1,0 +1,49 @@
+name: macOS and Linux verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libpcap-dev patchelf
+      - run: npm ci
+      - run: npm run prepare:core
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: npm run desktop:build
+      - name: Package macOS installer
+        if: runner.os == 'macOS'
+        run: sh scripts/package-macos.sh
+      - name: Collect Linux installer
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p artifacts
+          cp target/release/bundle/deb/*.deb artifacts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rela-${{ runner.os }}-${{ runner.arch }}
+          path: artifacts/
+          if-no-files-found: error

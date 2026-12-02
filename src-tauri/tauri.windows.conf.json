@@ -1,0 +1,19 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "binaries/easytier/easytier-core.exe": "engine/easytier-core.exe",
+      "binaries/easytier/easytier-cli.exe": "engine/easytier-cli.exe",
+      "binaries/easytier/wintun.dll": "engine/wintun.dll"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "installer/hooks.nsh",
+        "languages": ["SimpChinese", "English"],
+        "installerIcon": "../assets/icons/icon.ico",
+        "uninstallerIcon": "../assets/icons/icon.ico"
+      }
+    }
+  }
+}

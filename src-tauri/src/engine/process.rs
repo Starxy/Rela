@@ -14,7 +14,7 @@ pub fn query_at<T: DeserializeOwned>(
     name: &str,
     args: &[&str],
 ) -> Result<T> {
-    let mut cmd = Command::new(dir.join("easytier-cli.exe"));
+    let mut cmd = Command::new(dir.join(assets::CLI));
     cmd.current_dir(dir)
         .args([
             "--rpc-portal",
