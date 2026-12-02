@@ -35,15 +35,11 @@ pub fn read(p: &dyn PlatformOps, gateway: Option<Ipv4Addr>) -> Result<Observatio
         };
         return Ok(o);
     }
-    #[cfg(windows)]
-    let readings = super::process::readings(&super::assets::bundle()?, None);
-    #[cfg(unix)]
-    let readings = crate::platform::unix::readings()?;
     let Readings {
         node,
         connectors,
         routes,
-    } = readings;
+    } = p.readings()?;
     o.rpc = node.is_some();
     o.matches = node.as_ref().is_some_and(|n| n.inst_id == INSTANCE);
     o.ip = node.as_ref().and_then(|n| cli_rpc::ipv4(&n.ipv4_addr));

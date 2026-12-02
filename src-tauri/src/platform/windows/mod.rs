@@ -18,6 +18,12 @@ use std::net::Ipv4Addr;
 #[derive(Default)]
 pub struct Windows;
 impl super::PlatformOps for Windows {
+    fn readings(&self) -> Result<crate::engine::process::Readings> {
+        Ok(crate::engine::process::readings(
+            &crate::engine::assets::bundle()?,
+            None,
+        ))
+    }
     fn autostart(&self) -> Result<bool> {
         autostart::read()
     }

@@ -18,6 +18,9 @@ esac
 test -x "$helper"
 test -x "$resource/easytier-cli"
 test -x "$resource/easytier-core"
+test -f "$(dirname "$resource")/THIRD-PARTY-NOTICES.md"
+test -f "$(dirname "$resource")/third-party-licenses/EasyTier-LGPL-3.0.txt"
+test -f "$(dirname "$resource")/third-party-sources/easytier/private-management.patch"
 if [ "$(uname -s)" = Linux ]; then
     xvfb-run -a dbus-run-session -- sh -ec '
         /usr/bin/rela &

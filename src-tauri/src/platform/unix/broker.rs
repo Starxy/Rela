@@ -98,7 +98,7 @@ struct Engine {
 impl Engine {
     fn metadata(&self) -> Result<Option<Deployment>> {
         match fs::read(self.root.join("deployed.json")) {
-            Ok(data) => serde_json::from_slice(&data).map(Some).map_err(|_| STORAGE),
+            Ok(data) => Ok(serde_json::from_slice(&data).ok()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(STORAGE),
         }
@@ -149,6 +149,8 @@ impl Engine {
                 let config = profile.render()?;
                 let deployment = Deployment::desired(&profile, self.owner.to_string())?;
                 self.stop()?;
+                // A failed second rename must make the next connection redeploy.
+                super::install::remove_file(&self.root.join("deployed.json"))?;
                 atomic(&self.root.join("core.toml"), config.as_bytes())?;
                 atomic(
                     &self.root.join("deployed.json"),

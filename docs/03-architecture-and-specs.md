@@ -64,8 +64,9 @@ Rela/
         └── platform/
             ├── mod.rs               # 跨平台抽象 Trait（PlatformOps）
             ├── windows.rs           # Windows SCM、UAC Helper、DPAPI、注册表自启、Wintun 核验、ICMP
-            ├── macos.rs             # (预留桩) LaunchDaemon / Keychain / LoginItems / utun
-            └── linux.rs             # (预留桩) systemd / Secret Service / XDG / tun
+            ├── unix/                # 用户授权、服务控制、本机密钥封装与桌面操作
+            ├── macos.rs             # LaunchDaemon / Keychain / LaunchAgent / utun
+            └── linux.rs             # systemd / Secret Service / XDG / tun
 ```
 
 ---
@@ -74,7 +75,7 @@ Rela/
 
 核心业务模块（`config`、`engine`、`resources`、`diagnostics`）严禁直接依赖 `windows-sys` 等操作系统特定 API，统一通过 `platform::PlatformOps` Trait 调用：
 
-| 抽象能力 | Windows 首期实现 | macOS / Linux 预留方向 |
+| 抽象能力 | Windows | macOS / Linux |
 | --- | --- | --- |
 | **凭据安全存储** | Windows DPAPI（`CryptProtectData` / `CryptUnprotectData`，绑定当前用户） | macOS Keychain / Linux Secret Service |
 | **引擎服务控制** | Windows SCM `RelaEasyTier`（普通用户授权启停；变更时一次性 UAC Helper 部署） | macOS LaunchDaemon / Linux systemd unit |
@@ -83,6 +84,10 @@ Rela/
 | **虚拟网卡 IP 核验** | Win32 `GetAdaptersAddresses` 核对名称为 `Rela` 的网卡是否持有分配的 IPv4 | `getifaddrs` 核对 `utun` / `Rela` 网卡 |
 | **ICMP 延迟探测** | Win32 `IcmpSendEcho`（超时 1.2s） | 系统原生 ping / 非特权 ICMP socket |
 | **资源安全打开** | Web 调默认浏览器；NAS 调 `explorer.exe`；SSH 调 Windows Terminal / `cmd` + `ssh.exe` 参数数组 | `open` / `xdg-open` 与终端参数数组 |
+
+macOS 的 pkg 与 Linux 的 deb 安装系统所有的组件。首次连接时，授权助手将本机用户 UID 登记到 launchd 或 systemd 管理的服务中。服务通过 `control.sock` 校验本机对端身份，只接受配置、启停和状态请求。EasyTier 使用独立的 `engine.sock` 供特权进程读取节点状态。桌面应用收到的字段由 Rust 类型限定。配置和部署记录由 root 原子写入，退出会停止引擎，设置中的卸载操作移除系统任务和部署数据。
+
+两个平台使用系统密钥库保存随机的 AES-256-GCM 密钥，`credential.bin` 存放使用独立随机 nonce 加密的网络名和凭据。macOS 核对系统分配的 `utunN` 接口上的地址，Linux 核对 `Rela` 接口上的地址。
 
 ---
 

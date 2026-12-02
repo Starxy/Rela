@@ -12,6 +12,7 @@
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
+    "postdesktop:build": "node scripts/package-macos.mjs",
     "package:portable": "node scripts/package-portable.mjs",
     "verify:packages": "node scripts/verify-packages.mjs"
   },

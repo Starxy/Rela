@@ -28,12 +28,12 @@ fn uid() -> u32 {
 
 #[derive(Default)]
 pub struct Native;
-pub(crate) fn readings() -> Result<crate::engine::process::Readings> {
-    Ok(broker::request(broker::Request::Observe)?
-        .and_then(|s| s.readings)
-        .unwrap_or_default())
-}
 impl PlatformOps for Native {
+    fn readings(&self) -> Result<crate::engine::process::Readings> {
+        Ok(broker::request(broker::Request::Observe)?
+            .and_then(|s| s.readings)
+            .unwrap_or_default())
+    }
     fn protect(&self, data: &[u8]) -> Result<Vec<u8>> {
         vault::protect(data)
     }

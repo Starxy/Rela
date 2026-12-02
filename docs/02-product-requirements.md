@@ -1,7 +1,7 @@
 # 02 · Rela 产品需求文档（PRD）
 
 > **产品定位**：面向实验室成员的极简远程资源接入客户端。  
-> **首期平台**：Windows 10 / 11 x64（NSIS 安装版 + Portable ZIP 绿色版），架构层隔离系统接口以便后续扩展 macOS / Linux。  
+> **桌面平台**包括 Windows 10 / 11 x64（NSIS、Portable ZIP）、macOS（pkg）及使用 systemd 的 Linux 桌面（deb）。macOS 和 Linux 分别构建 x86_64 和 ARM64 安装包。
 > **核心理念**：Rela 的价值不在于暴露更多网络参数，而在于让实验室成员**不需要理解任何组网术语**，一步即可稳定访问实验室资源。
 
 ---

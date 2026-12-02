@@ -63,9 +63,6 @@ jobs:
           security default-keychain -d user -s "$keychain"
           cargo test --locked
       - run: npm run desktop:build
-      - name: Package macOS installer
-        if: runner.os == 'macOS'
-        run: sh scripts/package-macos.sh
       - name: Collect Linux installer
         if: runner.os == 'Linux'
         run: |
@@ -73,6 +70,9 @@ jobs:
           cp target/release/bundle/deb/*.deb artifacts/
       - name: Exercise the installed network service
         run: sh scripts/test-installed-unix.sh
+      - name: Checksum the installer
+        working-directory: artifacts
+        run: shasum -a 256 * > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Rela-${{ runner.os }}-${{ runner.arch }}

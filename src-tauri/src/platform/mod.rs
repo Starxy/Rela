@@ -21,6 +21,9 @@ mod os;
 mod os;
 
 pub trait PlatformOps: Send + Sync {
+    fn readings(&self) -> Result<crate::engine::process::Readings> {
+        Err(UNSUPPORTED)
+    }
     fn autostart(&self) -> Result<bool> {
         Err(UNSUPPORTED)
     }

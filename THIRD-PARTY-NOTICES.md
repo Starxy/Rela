@@ -2,6 +2,8 @@
 
 Rela 的 Windows x64 发行包随附 `easytier-core.exe`、`easytier-cli.exe` 和 `wintun.dll`。前两项由 Rela 从 EasyTier v2.7.1 的原始源码编译。官方 Windows 预编译程序静态导入 Packet.dll，Rela 的构建关闭了 faketcp 功能，并检查两个程序的 PE 导入表。Wintun 保留官方归档中的原始字节。
 
+macOS 与 Linux 安装包随附同一版本的 `easytier-core` 和 `easytier-cli`。构建时在上述源码上应用 Rela 的本机管理接口补丁，通过 Unix 域套接字访问系统网络进程。安装包的 `third-party-sources/easytier/` 包含这项修改的源码及补丁，原始版本的源码归档见下节。[管理接口修改](scripts/easytier) · [构建脚本](scripts/prepare-easytier.mjs)
+
 ---
 
 ## 1. EasyTier Core 与 CLI（`v2.7.1+` 官方发行版）

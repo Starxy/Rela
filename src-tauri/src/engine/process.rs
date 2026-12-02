@@ -10,7 +10,7 @@ use tokio::{io::AsyncReadExt, process::Command};
 use zeroize::Zeroizing;
 pub const RPC: AppError = AppError::new("rpc_unavailable", "尚未收到网络引擎的状态。");
 #[derive(Default, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Readings {
+pub struct Readings {
     pub node: Option<Node>,
     pub connectors: Vec<Connector>,
     pub routes: Vec<Route>,
