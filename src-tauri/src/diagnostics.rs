@@ -52,7 +52,7 @@ impl Report {
 }
 fn service_check(integrity: bool, o: Option<&Observation>) -> Check {
     let engine = if integrity {
-        "三个组件校验通过"
+        "网络引擎组件校验通过"
     } else {
         "组件校验失败"
     };
@@ -89,7 +89,7 @@ fn adapter_check(own: Option<&Observation>) -> Check {
         "虚拟网卡与地址",
         if tun { "正常" } else { "未就绪" },
         match ip {
-            Some(ip) if tun => format!("Rela 网卡已绑定 {ip}。"),
+            Some(ip) if tun => format!("虚拟网卡已绑定 {ip}。"),
             Some(ip) => format!("引擎已分配 {ip}，网卡尚未绑定。"),
             None => "尚未获得虚拟 IPv4。".into(),
         },

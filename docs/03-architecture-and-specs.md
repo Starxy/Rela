@@ -9,7 +9,7 @@
 | 层级 | 技术选型 | 职责边界 |
 | --- | --- | --- |
 | **前端界面** | React 19 + TypeScript + Vite | 欢迎引导、主控面板、实验室资源、分层设置、诊断视图；不持有凭据明文，不接触系统命令或文件系统。 |
-| **桌面宿主** | Tauri v2（Windows WebView2） | 单实例窗口管理、受限 IPC 命令、实时事件推送、系统托盘。 |
+| **桌面宿主** | Tauri v2（Windows WebView2、macOS WKWebView、Linux WebKitGTK） | 单实例窗口管理、受限 IPC 命令、实时事件推送、系统托盘。 |
 | **原生核心** | Rust（单一 `src-tauri` crate） | 配置与凭据存储、线上配置多源同步、EasyTier 服务与 CLI/RPC 管控、资源探测与安全启动、真实诊断、轻量更新检测。 |
 | **网络引擎** | EasyTier 官方 `v2.7.1+`（Windows 仅随包分发 `easytier-core.exe`、`easytier-cli.exe`、`wintun.dll`） | 虚拟网卡（TUN）、Noise 加密握手、路由转发、节点重连。 |
 
@@ -25,7 +25,8 @@ Rela/
 ├── third-party-licenses/            # EasyTier LGPL-3.0 / GPL-3.0 / Wintun 许可原文
 ├── THIRD-PARTY-NOTICES.md           # 第三方运行时声明
 ├── scripts/
-│   ├── prepare-easytier.mjs         # 从 GitHub Releases 下载并校验 EasyTier v2.7.1+ 核心 3 文件
+│   ├── prepare-easytier.mjs         # 从固定版本的源码构建并校验各平台的 EasyTier 组件
+│   ├── package-macos.mjs            # 将桌面应用与系统网络组件打包为 macOS pkg
 │   └── package-portable.mjs         # 打包 Portable ZIP 与 SHA-256 校验文件
 ├── src/                             # React + TypeScript 前端
 │   ├── App.tsx                      # 路由/视图切换（引导页 ↔ 主视图 + 弹窗抽屉）
@@ -57,13 +58,13 @@ Rela/
         │   ├── mod.rs               # EasyTierCore 管理器、状态轮询与 Tauri Event 推送
         │   ├── toml_gen.rs          # Secure Mode TOML 生成与 X25519 公钥推导
         │   ├── cli_rpc.rs           # easytier-cli protobuf JSON 解析与状态真值判定
-        │   └── assets.rs            # 随包核心 3 文件 SHA-256 清单核验
+        │   └── assets.rs            # 按目标平台核验随包组件的 SHA-256
         ├── resources.rs             # 实验室资源并发 TCP 探测与安全打开
         ├── diagnostics.rs           # 5 项真实链路诊断与脱敏摘要生成
         ├── updater.rs               # 基于 GitHub Releases API 的轻量新版检查
         └── platform/
             ├── mod.rs               # 跨平台抽象 Trait（PlatformOps）
-            ├── windows.rs           # Windows SCM、UAC Helper、DPAPI、注册表自启、Wintun 核验、ICMP
+            ├── windows/             # Windows SCM、UAC Helper、DPAPI、注册表自启、Wintun 核验、ICMP
             ├── unix/                # 用户授权、服务控制、本机密钥封装与桌面操作
             ├── macos.rs             # LaunchDaemon / Keychain / LaunchAgent / utun
             └── linux.rs             # systemd / Secret Service / XDG / tun

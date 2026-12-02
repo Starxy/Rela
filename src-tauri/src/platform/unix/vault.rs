@@ -37,6 +37,7 @@ fn key(create: bool) -> Result<LessSafeKey> {
             entry.set_secret(&bytes).map_err(|_| VAULT)?;
             bytes
         }
+        Err(Error::NoEntry) => return Err(UNREADABLE),
         Err(_) => return Err(VAULT),
     };
     Ok(LessSafeKey::new(

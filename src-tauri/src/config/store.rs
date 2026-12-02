@@ -109,11 +109,7 @@ impl Store {
         let Some(encrypted) = read(&self.directory.join("credential.bin"), 65536)? else {
             return Ok(None);
         };
-        let decrypted = Zeroizing::new(
-            self.platform
-                .unprotect(&encrypted)
-                .map_err(|_| UNREADABLE)?,
-        );
+        let decrypted = Zeroizing::new(self.platform.unprotect(&encrypted)?);
         let key: Credential = serde_json::from_slice(&decrypted).map_err(|_| UNREADABLE)?;
         Secret::parse(key.credential_secret.expose()).map_err(|_| UNREADABLE)?;
         Ok(Some(key))
