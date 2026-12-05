@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Starxy/Rela/releases/tag/v0.3.2"><img src="https://img.shields.io/badge/version-v0.3.2-4264d4?style=flat-square" alt="Rela 版本 0.3.2"></a>
+  <a href="https://github.com/Starxy/Rela/releases/tag/v0.3.3"><img src="https://img.shields.io/badge/version-v0.3.3-4264d4?style=flat-square" alt="Rela 版本 0.3.3"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-344059?style=flat-square" alt="Windows、macOS 和 Linux">
   <a href="THIRD-PARTY-NOTICES.md"><img src="https://img.shields.io/badge/EasyTier-v2.7.1-486183?style=flat-square" alt="EasyTier v2.7.1"></a>
 </p>
@@ -26,14 +26,14 @@
 
 ### 1. 打开 Rela
 
-v0.3.2 发布页提供 Windows、macOS 和 Linux 的安装包、Windows 绿色版及 SHA-256 校验清单。[下载 Rela v0.3.2](https://github.com/Starxy/Rela/releases/tag/v0.3.2)
+v0.3.3 发布页提供 Windows、macOS 和 Linux 的安装包、Windows 绿色版及 SHA-256 校验清单。[下载 Rela v0.3.3](https://github.com/Starxy/Rela/releases/tag/v0.3.3)
 
 | 版本 | 文件 | 启动方式 |
 | --- | --- | --- |
-| Windows 10/11 x64 安装版 | `Rela-0.3.2-windows-x64-setup.exe` | 运行安装程序，然后从开始菜单打开 Rela。 |
-| Windows 10/11 x64 绿色版 | `Rela-0.3.2-windows-x64-portable.zip` | 完整解压，保留同目录的 `portable.txt`，双击 `Rela.exe`。本机配置与日志保存在同级 `data/` 中。 |
-| macOS | `Rela-0.3.2-macos-arm64.pkg` 或 `Rela-0.3.2-macos-x86_64.pkg` | Apple 芯片选 arm64，Intel 选 x86_64。安装后从「应用程序」打开 Rela。安装包尚未使用 Developer ID 签名，也未经 Apple 公证。 |
-| Linux | `Rela_0.3.2_amd64.deb` 或 `Rela_0.3.2_arm64.deb` | 在使用 systemd 的 Ubuntu 24.04 桌面上用 `sudo apt install ./文件名.deb` 安装，再从应用菜单打开。图形会话需要可用的 Secret Service 和 polkit 授权代理。 |
+| Windows 10/11 x64 安装版 | `Rela-0.3.3-windows-x64-setup.exe` | 运行安装程序，然后从开始菜单打开 Rela。 |
+| Windows 10/11 x64 绿色版 | `Rela-0.3.3-windows-x64-portable.zip` | 完整解压，保留同目录的 `portable.txt`，双击 `Rela.exe`。本机配置与日志保存在同级 `data/` 中。 |
+| macOS | `Rela-0.3.3-macos-arm64.pkg` 或 `Rela-0.3.3-macos-x86_64.pkg` | Apple 芯片选 arm64，Intel 选 x86_64。安装后从「应用程序」打开 Rela。安装包尚未使用 Developer ID 签名，也未经 Apple 公证。 |
+| Linux | `Rela_0.3.3_amd64.deb` 或 `Rela_0.3.3_arm64.deb` | 在使用 systemd 的 Ubuntu 24.04 桌面上用 `sudo apt install ./文件名.deb` 安装，再从应用菜单打开。图形会话需要可用的 Secret Service 和 polkit 授权代理。 |
 
 ### 2. 保存凭据并连接
 
