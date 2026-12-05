@@ -187,15 +187,17 @@ export function SettingsView({
         </small>
         <div className="row">
           <span>凭据{data.has_credential ? '已加密保存' : '未配置'}</span>
-          <button className="text" aria-expanded={changeKey} onClick={() => {
-            if (changeKey) setKey('')
-            setChangeKey(!changeKey)
-          }}>
-            {changeKey ? '取消更换' : '更换凭据'}
-          </button>
-          <button className="text danger" onClick={() => setConfirm('clear')}>
-            清除凭据
-          </button>
+          <span className="row-actions">
+            <button className="text" aria-expanded={changeKey} onClick={() => {
+              if (changeKey) setKey('')
+              setChangeKey(!changeKey)
+            }}>
+              {changeKey ? '取消更换' : '更换凭据'}
+            </button>
+            <button className="text danger" onClick={() => setConfirm('clear')}>
+              清除凭据
+            </button>
+          </span>
         </div>
         {data.credential_error && <p className="error" role="alert">{data.credential_error.message}</p>}
         {changeKey && <CredentialField value={key} change={setKey} run={run} />}
@@ -213,81 +215,83 @@ export function SettingsView({
           高级网络设置
           <ChevronDown size={16} aria-hidden="true" />
         </summary>
-        <small>普通成员无需修改</small>
-        <label>
-          网络名称
-          <input
-            value={networkValue}
-            maxLength={128}
-            onChange={(e) => {
-              const value = e.target.value
-              setNetworkDraft(value)
-              const target = value.trim() || data.default_network
-              if (target !== data.effective.network) setChangeKey(true)
+        <div className="advanced-body">
+          <small>普通成员无需修改</small>
+          <label>
+            网络名称
+            <input
+              value={networkValue}
+              maxLength={128}
+              onChange={(e) => {
+                const value = e.target.value
+                setNetworkDraft(value)
+                const target = value.trim() || data.default_network
+                if (target !== data.effective.network) setChangeKey(true)
+              }}
+            />
+          </label>
+          <label>
+            连接节点
+            <textarea
+              value={peersValue}
+              onChange={(e) => setPeersDraft(e.target.value)}
+            />
+          </label>
+          <button
+            className="text"
+            disabled={restoring}
+            onClick={() => {
+              if (restoring) return
+              setRestoring(true)
+              void run(async () => {
+                await api.restore()
+                setDraft((old) => ({ ...old, peers_override: null }))
+                setPeersDraft(undefined)
+              }, '已恢复默认线路').finally(() => setRestoring(false))
             }}
-          />
-        </label>
-        <label>
-          连接节点
-          <textarea
-            value={peersValue}
-            onChange={(e) => setPeersDraft(e.target.value)}
-          />
-        </label>
-        <button
-          className="text"
-          disabled={restoring}
-          onClick={() => {
-            if (restoring) return
-            setRestoring(true)
-            void run(async () => {
-              await api.restore()
-              setDraft((old) => ({ ...old, peers_override: null }))
-              setPeersDraft(undefined)
-            }, '已恢复默认线路').finally(() => setRestoring(false))
-          }}
-        >
-          {restoring ? '正在恢复…' : '恢复线上默认节点'}
-        </button>
-        <label>
-          校园网关 IPv4（可选）
-          <input
-            value={edit.gateway_ip ?? ''}
-            aria-invalid={fieldError?.field === 'gateway'}
-            aria-describedby={fieldError?.field === 'gateway' ? 'gateway-error' : undefined}
-            onChange={(e) => {
-              if (fieldError?.field === 'gateway') setFieldError(null)
-              set('gateway_ip', e.target.value || null)
-            }}
-            placeholder="留空时检测远端节点"
-          />
-          {fieldError?.field === 'gateway' && (
-            <small className="error" id="gateway-error" role="alert">
-              {fieldError.message}
-            </small>
-          )}
-        </label>
-        <Switch name="私有模式" checked={edit.private_mode} onChange={(v) => set('private_mode', v)} />
-        <Switch name="禁用 P2P" checked={edit.disable_p2p} onChange={(v) => set('disable_p2p', v)} />
-        <label>
-          配置源地址（可选）
-          <input
-            value={edit.custom_resources_url ?? ''}
-            type="url"
-            placeholder="https://"
-            aria-invalid={fieldError?.field === 'url'}
-            aria-describedby={fieldError?.field === 'url' ? 'source-error' : undefined}
-            onChange={(e) => {
-              if (fieldError?.field === 'url') setFieldError(null)
-              set('custom_resources_url', e.target.value || null)
-            }}
-          />
-          {fieldError?.field === 'url' && (
-            <small className="error" id="source-error" role="alert">
-              {fieldError.message}
-            </small>
-          )}
-        </label>
+          >
+            {restoring ? '正在恢复…' : '恢复线上默认节点'}
+          </button>
+          <label>
+            校园网关 IPv4（可选）
+            <input
+              value={edit.gateway_ip ?? ''}
+              aria-invalid={fieldError?.field === 'gateway'}
+              aria-describedby={fieldError?.field === 'gateway' ? 'gateway-error' : undefined}
+              onChange={(e) => {
+                if (fieldError?.field === 'gateway') setFieldError(null)
+                set('gateway_ip', e.target.value || null)
+              }}
+              placeholder="留空时检测远端节点"
+            />
+            {fieldError?.field === 'gateway' && (
+              <small className="error" id="gateway-error" role="alert">
+                {fieldError.message}
+              </small>
+            )}
+          </label>
+          <Switch name="私有模式" checked={edit.private_mode} onChange={(v) => set('private_mode', v)} />
+          <Switch name="禁用 P2P" checked={edit.disable_p2p} onChange={(v) => set('disable_p2p', v)} />
+          <label>
+            配置源地址（可选）
+            <input
+              value={edit.custom_resources_url ?? ''}
+              type="url"
+              placeholder="https://"
+              aria-invalid={fieldError?.field === 'url'}
+              aria-describedby={fieldError?.field === 'url' ? 'source-error' : undefined}
+              onChange={(e) => {
+                if (fieldError?.field === 'url') setFieldError(null)
+                set('custom_resources_url', e.target.value || null)
+              }}
+            />
+            {fieldError?.field === 'url' && (
+              <small className="error" id="source-error" role="alert">
+                {fieldError.message}
+              </small>
+            )}
+          </label>
+        </div>
       </details>
       <section className="group">
         <h2>关于与维护</h2>

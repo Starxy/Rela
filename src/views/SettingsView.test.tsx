@@ -72,7 +72,9 @@ const run = async (job: () => Promise<unknown>) => {
 
 test('网络名称可清空重填，且保存时按默认网络规范化', async () => {
   const key = btoa('m'.repeat(32))
-  render(<SettingsView data={base} back={vi.fn()} run={run} />)
+  const { container } = render(<SettingsView data={base} back={vi.fn()} run={run} />)
+  expect(container.querySelector('.row > .row-actions')).toBeTruthy()
+  expect(container.querySelector('details.advanced > .advanced-body')).toBeTruthy()
   const net = screen.getByLabelText('网络名称') as HTMLInputElement
   expect(net.value).toBe('lab201')
   fireEvent.change(net, { target: { value: '' } })

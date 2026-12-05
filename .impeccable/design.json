@@ -1,0 +1,525 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T15:37:00Z",
+  "title": "Design System: Rela",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "oklch(98.2% 0.005 95.1)",
+        "tonalRamp": [
+          "oklch(18% 0.003 95.1)",
+          "oklch(28% 0.004 95.1)",
+          "oklch(39% 0.006 95.1)",
+          "oklch(51% 0.006 95.1)",
+          "oklch(63% 0.006 95.1)",
+          "oklch(75% 0.005 95.1)",
+          "oklch(86% 0.003 95.1)",
+          "oklch(95% 0.001 95.1)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Crisp Surface",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(18% 0 0)",
+          "oklch(28% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "surface-subtle": {
+        "role": "neutral",
+        "displayName": "Recessed Paper",
+        "canonical": "oklch(95.8% 0.007 97.4)",
+        "tonalRamp": [
+          "oklch(18% 0.003 97.4)",
+          "oklch(28% 0.005 97.4)",
+          "oklch(39% 0.007 97.4)",
+          "oklch(51% 0.007 97.4)",
+          "oklch(63% 0.007 97.4)",
+          "oklch(75% 0.005 97.4)",
+          "oklch(86% 0.003 97.4)",
+          "oklch(95% 0.001 97.4)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Deep Slate Ink",
+        "canonical": "oklch(27.7% 0.040 263.6)",
+        "tonalRamp": [
+          "oklch(18% 0.019 263.6)",
+          "oklch(28% 0.029 263.6)",
+          "oklch(39% 0.04 263.6)",
+          "oklch(51% 0.04 263.6)",
+          "oklch(63% 0.04 263.6)",
+          "oklch(75% 0.03 263.6)",
+          "oklch(86% 0.018 263.6)",
+          "oklch(95% 0.009 263.6)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "oklch(50.4% 0.037 260)",
+        "tonalRamp": [
+          "oklch(18% 0.018 260)",
+          "oklch(28% 0.027 260)",
+          "oklch(39% 0.037 260)",
+          "oklch(51% 0.037 260)",
+          "oklch(63% 0.037 260)",
+          "oklch(75% 0.028 260)",
+          "oklch(86% 0.017 260)",
+          "oklch(95% 0.008 260)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline Divider",
+        "canonical": "oklch(92.5% 0.010 267.4)",
+        "tonalRamp": [
+          "oklch(18% 0.005 267.4)",
+          "oklch(28% 0.007 267.4)",
+          "oklch(39% 0.01 267.4)",
+          "oklch(51% 0.01 267.4)",
+          "oklch(63% 0.01 267.4)",
+          "oklch(75% 0.007 267.4)",
+          "oklch(86% 0.005 267.4)",
+          "oklch(95% 0.002 267.4)"
+        ]
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "oklch(84% 0.018 261.3)",
+        "tonalRamp": [
+          "oklch(18% 0.009 261.3)",
+          "oklch(28% 0.013 261.3)",
+          "oklch(39% 0.018 261.3)",
+          "oklch(51% 0.018 261.3)",
+          "oklch(63% 0.018 261.3)",
+          "oklch(75% 0.014 261.3)",
+          "oklch(86% 0.008 261.3)",
+          "oklch(95% 0.004 261.3)"
+        ]
+      },
+      "edge-hover": {
+        "role": "neutral",
+        "displayName": "Control Edge Hover",
+        "canonical": "oklch(70.9% 0.031 259.6)",
+        "tonalRamp": [
+          "oklch(18% 0.015 259.6)",
+          "oklch(28% 0.022 259.6)",
+          "oklch(39% 0.031 259.6)",
+          "oklch(51% 0.031 259.6)",
+          "oklch(63% 0.031 259.6)",
+          "oklch(75% 0.023 259.6)",
+          "oklch(86% 0.014 259.6)",
+          "oklch(95% 0.007 259.6)"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Signal Cobalt",
+        "canonical": "oklch(49.2% 0.159 268.1)",
+        "tonalRamp": [
+          "oklch(18% 0.077 268.1)",
+          "oklch(28% 0.115 268.1)",
+          "oklch(39% 0.159 268.1)",
+          "oklch(51% 0.159 268.1)",
+          "oklch(63% 0.159 268.1)",
+          "oklch(75% 0.12 268.1)",
+          "oklch(86% 0.072 268.1)",
+          "oklch(95% 0.035 268.1)"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "Deep Cobalt",
+        "canonical": "oklch(43.1% 0.144 268.1)",
+        "tonalRamp": [
+          "oklch(18% 0.069 268.1)",
+          "oklch(28% 0.104 268.1)",
+          "oklch(39% 0.144 268.1)",
+          "oklch(51% 0.144 268.1)",
+          "oklch(63% 0.144 268.1)",
+          "oklch(75% 0.108 268.1)",
+          "oklch(86% 0.065 268.1)",
+          "oklch(95% 0.032 268.1)"
+        ]
+      },
+      "on-action": {
+        "role": "primary",
+        "displayName": "Signal White",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(18% 0 0)",
+          "oklch(28% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "tint": {
+        "role": "primary",
+        "displayName": "Cobalt Wash",
+        "canonical": "oklch(96% 0.014 264.5)",
+        "tonalRamp": [
+          "oklch(18% 0.007 264.5)",
+          "oklch(28% 0.01 264.5)",
+          "oklch(39% 0.014 264.5)",
+          "oklch(51% 0.014 264.5)",
+          "oklch(63% 0.014 264.5)",
+          "oklch(75% 0.011 264.5)",
+          "oklch(86% 0.006 264.5)",
+          "oklch(95% 0.003 264.5)"
+        ]
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "Link Pine",
+        "canonical": "oklch(47.3% 0.088 165.8)",
+        "tonalRamp": [
+          "oklch(18% 0.042 165.8)",
+          "oklch(28% 0.063 165.8)",
+          "oklch(39% 0.088 165.8)",
+          "oklch(51% 0.088 165.8)",
+          "oklch(63% 0.088 165.8)",
+          "oklch(75% 0.066 165.8)",
+          "oklch(86% 0.039 165.8)",
+          "oklch(95% 0.019 165.8)"
+        ]
+      },
+      "attention": {
+        "role": "secondary",
+        "displayName": "Amber Signal",
+        "canonical": "oklch(49.3% 0.105 63.5)",
+        "tonalRamp": [
+          "oklch(18% 0.05 63.5)",
+          "oklch(28% 0.076 63.5)",
+          "oklch(39% 0.105 63.5)",
+          "oklch(51% 0.105 63.5)",
+          "oklch(63% 0.105 63.5)",
+          "oklch(75% 0.079 63.5)",
+          "oklch(86% 0.047 63.5)",
+          "oklch(95% 0.023 63.5)"
+        ]
+      },
+      "contact": {
+        "role": "secondary",
+        "displayName": "8P8C Contact Gold",
+        "canonical": "oklch(81.5% 0.132 81.1)",
+        "tonalRamp": [
+          "oklch(18% 0.063 81.1)",
+          "oklch(28% 0.095 81.1)",
+          "oklch(39% 0.132 81.1)",
+          "oklch(51% 0.132 81.1)",
+          "oklch(63% 0.132 81.1)",
+          "oklch(75% 0.099 81.1)",
+          "oklch(86% 0.059 81.1)",
+          "oklch(95% 0.029 81.1)"
+        ]
+      },
+      "error": {
+        "role": "secondary",
+        "displayName": "Signal Crimson",
+        "canonical": "oklch(48.9% 0.142 19.4)",
+        "tonalRamp": [
+          "oklch(18% 0.068 19.4)",
+          "oklch(28% 0.103 19.4)",
+          "oklch(39% 0.142 19.4)",
+          "oklch(51% 0.142 19.4)",
+          "oklch(63% 0.142 19.4)",
+          "oklch(75% 0.107 19.4)",
+          "oklch(86% 0.064 19.4)",
+          "oklch(95% 0.031 19.4)"
+        ]
+      },
+      "danger-fill": {
+        "role": "secondary",
+        "displayName": "Alert Crimson",
+        "canonical": "oklch(52.8% 0.157 19.8)",
+        "tonalRamp": [
+          "oklch(18% 0.076 19.8)",
+          "oklch(28% 0.113 19.8)",
+          "oklch(39% 0.157 19.8)",
+          "oklch(51% 0.157 19.8)",
+          "oklch(63% 0.157 19.8)",
+          "oklch(75% 0.118 19.8)",
+          "oklch(86% 0.071 19.8)",
+          "oklch(95% 0.035 19.8)"
+        ]
+      },
+      "danger-hover": {
+        "role": "secondary",
+        "displayName": "Alert Crimson Hover",
+        "canonical": "oklch(46.7% 0.141 19.7)",
+        "tonalRamp": [
+          "oklch(18% 0.067 19.7)",
+          "oklch(28% 0.101 19.7)",
+          "oklch(39% 0.141 19.7)",
+          "oklch(51% 0.141 19.7)",
+          "oklch(63% 0.141 19.7)",
+          "oklch(75% 0.105 19.7)",
+          "oklch(86% 0.063 19.7)",
+          "oklch(95% 0.031 19.7)"
+        ]
+      },
+      "on-danger": {
+        "role": "secondary",
+        "displayName": "Danger White",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(18% 0 0)",
+          "oklch(28% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "disabled": {
+        "role": "neutral",
+        "displayName": "Disabled Track",
+        "canonical": "oklch(93.9% 0.007 260.7)",
+        "tonalRamp": [
+          "oklch(18% 0.004 260.7)",
+          "oklch(28% 0.005 260.7)",
+          "oklch(39% 0.007 260.7)",
+          "oklch(51% 0.007 260.7)",
+          "oklch(63% 0.007 260.7)",
+          "oklch(75% 0.006 260.7)",
+          "oklch(86% 0.003 260.7)",
+          "oklch(95% 0.002 260.7)"
+        ]
+      },
+      "disabled-ink": {
+        "role": "neutral",
+        "displayName": "Disabled Slate",
+        "canonical": "oklch(55.3% 0.031 260.3)",
+        "tonalRamp": [
+          "oklch(18% 0.015 260.3)",
+          "oklch(28% 0.022 260.3)",
+          "oklch(39% 0.031 260.3)",
+          "oklch(51% 0.031 260.3)",
+          "oklch(63% 0.031 260.3)",
+          "oklch(75% 0.023 260.3)",
+          "oklch(86% 0.014 260.3)",
+          "oklch(95% 0.007 260.3)"
+        ]
+      }
+    },
+    "darkColors": {
+      "paper": "#151c28",
+      "surface": "#1d2637",
+      "surface-subtle": "#242f44",
+      "ink": "#edf1f9",
+      "muted": "#a3b1c6",
+      "line": "#2c384e",
+      "edge": "#41506b",
+      "edge-hover": "#5b6d8c",
+      "action": "#9bb3fa",
+      "action-hover": "#b3c6fc",
+      "on-action": "#132042",
+      "tint": "#25334e",
+      "success": "#84d4ae",
+      "attention": "#f0c27b",
+      "contact": "#f0c062",
+      "error": "#ff9ea3",
+      "danger-fill": "#d9535e",
+      "danger-hover": "#e66b75",
+      "on-danger": "#ffffff",
+      "disabled": "#293449",
+      "disabled-ink": "#8d9bb2",
+      "scrim": "rgb(6 10 20 / 62%)"
+    },
+    "typographyMeta": {
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Primary connection status heading on Home and welcome heading on Onboarding."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sub-page header titles, section headings, resource entry title, and modal dialog headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading copy, input values, diagnostic check titles, and detail values."
+      },
+      "ui": {
+        "displayName": "UI",
+        "purpose": "Control labels, button captions, descriptions, and notification toast messages."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Helper captions, port probe labels, manifest sync metadata, connection path labels, and privacy notes."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Tabular Barlow telemetry readouts for virtual IP, latency, connection mode, gateway status, and timestamps."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Tabular monospace endpoints (host:port) and technical telemetry rows in Connection Details."
+      }
+    },
+    "shadows": [
+      {
+        "name": "notice",
+        "value": "0 8px 24px rgb(20 28 45 / 16%), 0 1px 3px rgb(20 28 45 / 10%)",
+        "purpose": "Floating overlay toast anchored above pinned footers without shifting layout."
+      },
+      {
+        "name": "confirm-dialog",
+        "value": "0 16px 40px rgb(20 28 45 / 22%), 0 2px 6px rgb(20 28 45 / 12%)",
+        "purpose": "Modal confirmation dialog paired with --scrim backdrop (rgb(20 28 45 / 40%) light, rgb(6 10 20 / 62%) dark)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-fast",
+        "value": "120ms",
+        "purpose": "Micro color, border, and active-press feedback on buttons, inputs, and cards."
+      },
+      {
+        "name": "duration-base",
+        "value": "160ms",
+        "purpose": "Toggle switch thumb travel, disclosure chevrons, toast entrances, and view crossfades."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Exponential ease-out curve for crisp settling without overshoot or bounce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "340px"
+      },
+      {
+        "name": "narrow",
+        "value": "285px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single-signal Signal Cobalt primary action for onboarding submit, save, and copy diagnostics.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">保存并立即连接<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 8px 14px; border: 0; border-radius: var(--radius-md, 8px); background: var(--action, #3b57ba); color: var(--on-action, #ffffff); font-size: var(--text-ui, 0.875rem); font-weight: 600; cursor: pointer; transition: background var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-primary:hover { background: var(--action-hover, #2f479e); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: 3px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet crisp surface button with hairline border for secondary actions like reconnect or export.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/></svg>导出诊断文件</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 8px 14px; border: 1px solid var(--edge, #c4cbd7); border-radius: var(--radius-md, 8px); background: var(--surface, #ffffff); color: var(--ink, #1e283c); font-size: var(--text-ui, 0.875rem); font-weight: 600; cursor: pointer; transition: background var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-btn-secondary:hover { background: var(--surface-subtle, #f2f1ec); border-color: var(--edge-hover, #96a2b5); } .ds-btn-secondary:active { transform: scale(0.985); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: 3px; }"
+    },
+    {
+      "name": "Power Control",
+      "kind": "button",
+      "refersTo": "power-control",
+      "description": "Calm 68px circular toggle anchoring the Home connection panel; solid Cobalt when idle, hairline ring when active.",
+      "html": "<div class=\"ds-power-pair\"><button type=\"button\" class=\"ds-power\" aria-label=\"连接实验室网络\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/></svg><span>连接</span></button><button type=\"button\" class=\"ds-power ds-power-online\" aria-label=\"断开连接\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/></svg><span>断开</span></button></div>",
+      "css": ".ds-power-pair { display: inline-flex; gap: 12px; align-items: center; } .ds-power { display: grid; place-content: center; justify-items: center; gap: 3px; width: 68px; min-height: 68px; aspect-ratio: 1; padding: 6px 3px; border: 1px solid transparent; border-radius: 9999px; background: var(--action, #3b57ba); color: var(--on-action, #ffffff); font-size: var(--text-meta, 0.8125rem); font-weight: 600; line-height: 1.25; cursor: pointer; transition: background var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-power:hover { background: var(--action-hover, #2f479e); } .ds-power:active { transform: scale(0.98); } .ds-power:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: 3px; } .ds-power-online { background: var(--surface, #ffffff); border-color: var(--edge, #c4cbd7); color: var(--muted, #58657a); } .ds-power-online:hover { background: var(--tint, #edf2fc); border-color: var(--edge-hover, #96a2b5); color: var(--action, #3b57ba); }"
+    },
+    {
+      "name": "Credential Input",
+      "kind": "input",
+      "refersTo": "input-credential",
+      "description": "Composite hairline field pairing masked credential input with an inline Cobalt clipboard paste action.",
+      "html": "<div class=\"ds-credential-box\"><input class=\"ds-credential-input\" type=\"password\" placeholder=\"粘贴管理员提供的连接凭据\" value=\"••••••••••••••••\" /><button type=\"button\" class=\"ds-paste-btn\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/></svg>粘贴</button></div>",
+      "css": ".ds-credential-box { display: flex; align-items: center; gap: 4px; width: 320px; padding: 3px 4px 3px 0; border: 1px solid var(--edge, #c4cbd7); border-radius: var(--radius-md, 8px); background: var(--surface, #ffffff); transition: border-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-credential-box:hover { border-color: var(--edge-hover, #96a2b5); } .ds-credential-box:focus-within { border-color: var(--action, #3b57ba); } .ds-credential-input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 7px 10px; color: var(--ink, #1e283c); font-size: var(--text-body, 0.9375rem); caret-color: var(--action, #3b57ba); } .ds-credential-input:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: -2px; border-radius: 6px; } .ds-paste-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius-sm, 6px); background: transparent; color: var(--action, #3b57ba); font-size: var(--text-ui, 0.875rem); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-paste-btn:hover { background: var(--tint, #edf2fc); } .ds-paste-btn:active { transform: scale(0.98); } .ds-paste-btn:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: 2px; }"
+    },
+    {
+      "name": "Toggle Switch",
+      "kind": "input",
+      "refersTo": "toggle-switch",
+      "description": "Compact 36x22px pill switch with sliding 16px circular thumb for startup and network flags.",
+      "html": "<label class=\"ds-switch-row\"><span>启动后自动连接</span><input class=\"ds-switch\" type=\"checkbox\" checked /></label>",
+      "css": ".ds-switch-row { display: inline-flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 240px; min-height: 36px; color: var(--ink, #1e283c); font-size: var(--text-ui, 0.875rem); cursor: pointer; } .ds-switch { appearance: none; display: grid; align-items: center; width: 36px; height: 22px; margin: 0; padding: 2px; border: 1px solid var(--edge, #c4cbd7); border-radius: 9999px; background: var(--surface-subtle, #f2f1ec); cursor: pointer; transition: background var(--duration-base, 160ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-color var(--duration-base, 160ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-switch:hover { border-color: var(--edge-hover, #96a2b5); } .ds-switch::after { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--muted, #58657a); transition: transform var(--duration-base, 160ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), background var(--duration-base, 160ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-switch:checked { border-color: var(--action, #3b57ba); background: var(--action, #3b57ba); } .ds-switch:checked::after { transform: translateX(14px); background: var(--on-action, #ffffff); } .ds-switch:active::after { transform: scale(0.92); } .ds-switch:checked:active::after { transform: translateX(14px) scale(0.92); } .ds-switch:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: 3px; }"
+    },
+    {
+      "name": "Connection Path Socket",
+      "kind": "custom",
+      "refersTo": "connection-socket",
+      "description": "Signature 4-step 8P8C modular socket progression with 2px wire, gold active seating pins, and Cobalt completion checks.",
+      "html": "<ol class=\"ds-path\" aria-label=\"连接通路\"><li class=\"ds-step ds-complete\"><span class=\"ds-socket\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polyline points=\"20 6 9 17 4 12\"/></svg></span><span>服务</span></li><li class=\"ds-step ds-current\"><span class=\"ds-wire\"></span><span class=\"ds-socket\"><span class=\"ds-contacts\"></span></span><span>节点</span></li><li class=\"ds-step\"><span class=\"ds-wire\"></span><span class=\"ds-socket\"><span class=\"ds-contacts\"></span></span><span>地址</span></li><li class=\"ds-step\"><span class=\"ds-wire\"></span><span class=\"ds-socket\"><span class=\"ds-contacts\"></span></span><span>网卡</span></li></ol>",
+      "css": ".ds-path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 320px; margin: 0; padding: 0; list-style: none; } .ds-step { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; color: var(--muted, #58657a); font-size: var(--text-meta, 0.8125rem); } .ds-wire { position: absolute; left: -50%; top: 7px; width: 100%; height: 2px; background: var(--line, #e3e6ed); } .ds-wire::after { content: ''; display: block; height: 100%; background: var(--action, #3b57ba); transform: scaleX(0); transform-origin: left; transition: transform var(--duration-base, 160ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-complete .ds-wire::after, .ds-current .ds-wire::after { transform: scaleX(1); } .ds-socket { position: relative; z-index: 1; display: grid; place-items: center; width: 20px; height: 17px; border: 1.5px solid var(--edge, #c4cbd7); border-radius: 5px 5px 7px 7px; background: var(--paper, #faf9f5); transition: background var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-color var(--duration-fast, 120ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)); } .ds-contacts { display: block; width: 2px; height: 5px; border-radius: 1px; background: var(--edge, #c4cbd7); box-shadow: -4px 0 var(--edge, #c4cbd7), 4px 0 var(--edge, #c4cbd7); } .ds-current { color: var(--attention, #8a5210); font-weight: 600; } .ds-current .ds-socket { background: var(--contact, #eeb954); border-color: #825321; } .ds-current .ds-contacts { background: #593a1e; box-shadow: -4px 0 #593a1e, 4px 0 #593a1e; } .ds-complete { color: var(--ink, #1e283c); } .ds-complete .ds-socket { background: var(--action, #3b57ba); border-color: var(--action, #3b57ba); color: var(--on-action, #ffffff); } .ds-step:hover .ds-socket { border-color: var(--edge-hover, #96a2b5); } .ds-complete:hover .ds-socket { border-color: var(--action-hover, #2f479e); } .ds-path:focus-visible { outline: 2px solid var(--action, #3b57ba); outline-offset: 3px; } .ds-step:active .ds-socket { transform: scale(0.96); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Patch Panel",
+    "overview": "Rela is a restrained, quiet native desktop network utility housed inside a fixed `400 × 580` frame. Its visual language draws from a clean laboratory patch panel: warm paper-toned ground, crisp white interactive surfaces, hairline borders that carry structure without visual noise, and disciplined telemetry typography that lets network state read in a single glance.\n\nColor is treated as instrumentation rather than decoration. Signal Cobalt (`action`) marks the primary action, keyboard focus, and confirmed readiness, while 8P8C Contact Gold (`contact`) briefly seats each active handshake stage inside the connection path. The interface explicitly rejects marketing hero banners, neon VPN glows, solid full-card accent floods, glassmorphism, and decorative motion.",
+    "keyCharacteristics": [
+      "Warm-paper light canvas paired with deep slate-navy dark mode, both maintaining crisp ≥4.5:1 body contrast.",
+      "Single-signal Cobalt accent strictly reserved for primary actions, focus indicators, and small ready accents.",
+      "Fixed 5-role UI type scale paired with tabular `Barlow` metrics and monospace addresses for zero-jitter telemetry.",
+      "Unified `20px` single-axis horizontal gutter aligning headers, scroll regions, and footers across every view.",
+      "Flat tonal layering with hairline borders at rest; shadows reserved exclusively for floating toasts and modal dialogs.",
+      "Crisp `120–160ms` functional motion with full `prefers-reduced-motion` fidelity and native forced-colors fallbacks."
+    ],
+    "rules": [
+      {
+        "name": "The Single-Signal Rule",
+        "body": "Cobalt `action` is reserved strictly for primary CTAs, active focus, and ready status indicators — never large promotional fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm Paper Floor Rule",
+        "body": "Canvas stays warm `#faf9f5` light / `#151c28` dark; controls elevate quietly onto `surface` / `surface-subtle` via hairlines rather than drop shadows.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed-Scale Rule",
+        "body": "All text snaps to the 5 fixed rem roles; no fluid `clamp()` headings inside the `400 × 580` utility frame.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Telemetry Rule",
+        "body": "Virtual IPs, latencies, port endpoints, resource counts, and timestamps always enable `tabular-nums`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Single-Axis Gutter Rule",
+        "body": "Headers, scroll regions, and footers align to one `20px` horizontal gutter across all six views.",
+        "section": "layout"
+      },
+      {
+        "name": "The Tonal-First Rule",
+        "body": "Flat tonal layering at rest; shadow appears exclusively on floating `.notice` toasts and modal `<dialog>` confirmations.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reserve Signal Cobalt (`#3b57ba` light / `#9bb3fa` dark) for primary CTAs, focus rings, completed connection steps, and small ready accents (`The Single-Signal Rule`).",
+      "Do align every view's header, scroll content, and footer to the single `20px` horizontal gutter (`14px` below `340px`) (`The Single-Axis Gutter Rule`).",
+      "Do snap all copy to the five fixed rem roles (`1.5rem`, `1.0625rem`, `0.9375rem`, `0.875rem`, `0.8125rem`) and enable `tabular-nums` on every IP, latency, port, count, and timestamp (`The Fixed-Scale Rule`, `The Tabular Telemetry Rule`).",
+      "Do keep cards and controls flat on `surface` / `surface-subtle` with `1px` hairlines at rest, applying shadows only on floating toasts and modal dialogs (`The Tonal-First Rule`).",
+      "Do keep transitions brief (`120–160ms`, `cubic-bezier(0.22, 1, 0.36, 1)`) and honor `prefers-reduced-motion` and `forced-colors` media queries on custom indicators."
+    ],
+    "donts": [
+      "Don't flood the ready resource entry card or secondary banners with solid Signal Cobalt backgrounds; accent only the `36 × 36px` icon well and subtle border tint.",
+      "Don't introduce fluid `clamp()` font sizes, gradient text, glassmorphism, or decorative ambient halos around buttons or cards.",
+      "Don't stack competing double horizontal borders where disclosures meet adjacent groups or pinned footers.",
+      "Don't use underline decoration as the hover state on solid destructive buttons; shift fill cleanly from `danger-fill` to `danger-hover`.",
+      "Don't allow inline `style=` attributes or external font/stylesheet URLs under Tauri's strict `style-src 'self'` CSP."
+    ]
+  }
+}

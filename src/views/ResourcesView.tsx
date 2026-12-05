@@ -202,7 +202,7 @@ export function ResourcesView({ data, back, run }: { data: Snapshot; back: () =>
                     onClick={() => triggerOpen(r)}
                   >
                     打开
-                    <ExternalLink size={13} aria-hidden="true" />
+                    <ExternalLink size={14} aria-hidden="true" />
                   </button>
                 </>
               )}

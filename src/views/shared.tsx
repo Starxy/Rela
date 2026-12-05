@@ -49,7 +49,7 @@ export function Page({
     <section className="page">
       <header className="page-head">
         <button type="button" className="icon-btn" aria-label="返回" onClick={back}>
-          <ArrowLeft aria-hidden="true" />
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {action}

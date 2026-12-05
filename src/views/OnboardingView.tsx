@@ -28,7 +28,7 @@ export function OnboardingView({
   return (
     <section className="onboarding">
       <header className="welcome">
-        <img src={logo} width="70" height="70" alt="" />
+        <img src={logo} width="52" height="52" alt="" />
         <div>
           <h1>欢迎使用 Rela</h1>
           <p>接入实验室网络 <strong>{displayNetwork}</strong></p>
@@ -79,32 +79,34 @@ export function OnboardingView({
         )}
         <CredentialField value={key} change={setKey} run={run} />
         <button className="primary connect-submit" disabled={busy || !validCredential(key) || !device.trim()}>
-          {busy ? '正在保存…' : '保存并立即连接'} <ArrowRight size={17} aria-hidden="true" />
+          {busy ? '正在保存…' : '保存并立即连接'} <ArrowRight size={16} aria-hidden="true" />
         </button>
         <details className="advanced">
           <summary>
             自定义设备名称与高级接入
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
-          <label>
-            设备名称
-            <input value={device} maxLength={64} onChange={(e) => setDevice(e.target.value)} />
-          </label>
-          <label>
-            网络名称
-            <input
-              value={network ?? data.effective.network}
-              maxLength={128}
-              onChange={(e) => setNetwork(e.target.value)}
-            />
-          </label>
-          <label>
-            连接节点
-            <textarea
-              value={peers ?? data.effective.peers.join('\n')}
-              onChange={(e) => setPeers(e.target.value)}
-            />
-          </label>
+          <div className="advanced-body">
+            <label>
+              设备名称
+              <input value={device} maxLength={64} onChange={(e) => setDevice(e.target.value)} />
+            </label>
+            <label>
+              网络名称
+              <input
+                value={network ?? data.effective.network}
+                maxLength={128}
+                onChange={(e) => setNetwork(e.target.value)}
+              />
+            </label>
+            <label>
+              连接节点
+              <textarea
+                value={peers ?? data.effective.peers.join('\n')}
+                onChange={(e) => setPeers(e.target.value)}
+              />
+            </label>
+          </div>
         </details>
       </form>
       <footer className="privacy">

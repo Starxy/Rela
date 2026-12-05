@@ -33,3 +33,35 @@ test('诊断页复制与导出使用屏幕上同一份报告', async () => {
   expect(api.copyReport).toHaveBeenCalledWith(generated_at)
   expect(api.exportReport).toHaveBeenCalledWith(generated_at)
 })
+
+test('诊断加载期间展示 5 行骨架占位并在完成后移除', async () => {
+  let resolveReport!: (value: {
+    generated_at: string
+    version: string
+    checks: { title: string; status: string; level: 'ok'; detail: string }[]
+  }) => void
+  vi.mocked(api.diagnose).mockReturnValue(
+    new Promise((resolve) => {
+      resolveReport = resolve
+    }),
+  )
+  const { container } = render(
+    <DiagnosticsView
+      back={vi.fn()}
+      run={async (job) => {
+        await job()
+      }}
+    />,
+  )
+  expect(screen.getByRole('status').textContent).toContain('正在检查网络服务、节点与资源')
+  const skeleton = container.querySelector('.checks-skeleton')
+  expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
+  expect(container.querySelectorAll('.checks-skeleton .skeleton-row')).toHaveLength(5)
+  resolveReport({
+    generated_at: '2026-11-30T08:01:00Z',
+    version: '0.3.3',
+    checks: [{ title: '系统服务', status: '正常', level: 'ok', detail: '服务运行正常' }],
+  })
+  await screen.findByText('服务运行正常')
+  expect(container.querySelector('.checks-skeleton')).toBeNull()
+})

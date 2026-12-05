@@ -40,7 +40,7 @@ export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
       back={back}
       action={
         <button className="icon-btn" aria-label="重新检测" title="重新检测" disabled={pending} onClick={refresh}>
-          <RefreshCw aria-hidden="true" />
+          <RefreshCw size={18} aria-hidden="true" />
         </button>
       }
       footer={report && <>
@@ -74,7 +74,22 @@ export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
         </div>
       </>}
     >
-      {pending && <p className="progress-note" role="status">正在检查网络服务、节点与资源…</p>}
+      {pending && (
+        <>
+          <p className="progress-note" role="status">正在检查网络服务、节点与资源…</p>
+          <div className="checks-skeleton" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((index) => (
+              <div className="skeleton-row" key={index}>
+                <span className="skeleton-dot" />
+                <div className="skeleton-lines">
+                  <span className="skeleton-title" />
+                  <span className="skeleton-detail" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

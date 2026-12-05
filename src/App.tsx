@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { X } from 'lucide-react'
 import { listen } from '@tauri-apps/api/event'
 import { useRelaState } from './state/useRelaState'
@@ -10,6 +11,21 @@ import { DiagnosticsView } from './views/DiagnosticsView'
 import { Page, useActions } from './views/shared'
 import { api } from './services/actions'
 import logo from '../assets/rela.svg'
+
+const MONO_FACTS = new Set(['虚拟 IP', '探测目标', '校园网关', '接入节点', '引擎版本'])
+
+function transitionView(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (
+    typeof doc.startViewTransition === 'function' &&
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  ) {
+    doc.startViewTransition(() => flushSync(update))
+    return
+  }
+  update()
+}
+
 export function App() {
   const { data, error, retry } = useRelaState()
   const [view, go] = useState<View>('home')
@@ -17,11 +33,11 @@ export function App() {
   const returnPage = useRef<string | null>(null)
   const open = (page: View, origin: string = page) => {
     returnPage.current = origin
-    go(page)
+    transitionView(() => go(page))
   }
   const back = () => {
     returnPage.current ??= view
-    go('home')
+    transitionView(() => go('home'))
   }
   useEffect(() => {
     if (view === 'home' && returnPage.current) {
@@ -37,7 +53,7 @@ export function App() {
     const event = listen<'resources' | 'home'>('rela://navigate', (e) => {
       if (!mounted) return
       returnPage.current = e.payload === 'home' ? null : e.payload
-      go(e.payload)
+      transitionView(() => go(e.payload))
     })
     void event.catch(() => {})
     return () => {
@@ -54,7 +70,7 @@ export function App() {
   if (!data)
     content = (
       <div className="loading">
-        <img src={logo} width="42" alt="Rela" />
+        <img src={logo} width="42" height="42" alt="Rela" />
         <p role={error ? 'alert' : 'status'} className={error ? 'error' : undefined}>
           {error || '正在读取本机配置…'}
         </p>
@@ -94,7 +110,7 @@ export function App() {
           }).map(([k, v]) => (
             <div key={k}>
               <dt>{k}</dt>
-              <dd>{v}</dd>
+              <dd className={MONO_FACTS.has(k) ? 'fact-mono' : undefined}>{v}</dd>
             </div>
           ))}
         </dl>

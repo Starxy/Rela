@@ -75,6 +75,7 @@ test('首次引导离线可用，从剪贴板校验并一步保存连接', async
   render(<OnboardingView data={data} run={run} />)
   expect((screen.getByLabelText('设备名称') as HTMLInputElement).value).toBe('DESK-2')
   expect(document.querySelector('details')?.open).toBe(false)
+  expect(document.querySelector('details.advanced > .advanced-body')).toBeTruthy()
   fireEvent.change(screen.getByLabelText(/连接凭据/), { target: { value: 'invalid' } })
   expect(screen.getByText(/凭据格式不正确/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '从剪贴板粘贴' }))
@@ -138,6 +139,9 @@ test('资源统计只采用当前清单内已返回的探测结果', () => {
   }
   const old = { status: 'reachable' as const, elapsed_ms: 12 }
   const view = render(<HomeView data={{ ...network, availability: { old } }} go={vi.fn()} run={run} />)
+  const resourceEntry = view.container.querySelector('.resource-entry.ready')
+  expect(resourceEntry).toBeTruthy()
+  expect(resourceEntry?.querySelector('.resource-entry-icon[aria-hidden="true"]')).toBeTruthy()
   expect(screen.getByText('共 1 项')).toBeTruthy()
   view.rerender(<HomeView data={{ ...network, availability: { old, new: { status: 'unreachable' } } }} go={vi.fn()} run={run} />)
   expect(screen.getByText('0 / 1 可访问')).toBeTruthy()

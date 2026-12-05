@@ -55,7 +55,7 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
   return (
     <section className="home">
       <header className="brand-bar">
-        <img src={logo} width="31" height="31" alt="" />
+        <img src={logo} width="28" height="28" alt="" />
         <b>Rela</b>
         <span className="network" title={data.effective.network + (data.settings.peers_override ? ' · 自定义线路' : '')}>
           {data.settings.peers_override && (
@@ -67,7 +67,7 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
           {data.effective.network}
         </span>
         <button className="icon-btn" data-page="settings" aria-label="设置" title="设置" onClick={() => go('settings')}>
-          <SettingsIcon aria-hidden="true" />
+          <SettingsIcon size={18} aria-hidden="true" />
         </button>
       </header>
       {data.update && (
@@ -110,7 +110,7 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
             aria-label={control.label}
             title={control.label}
           >
-            {c.stage === 'failed' ? <RotateCcw aria-hidden="true" /> : <Power aria-hidden="true" />}
+            {c.stage === 'failed' ? <RotateCcw size={22} aria-hidden="true" /> : <Power size={22} aria-hidden="true" />}
             <span>{control.button}</span>
           </button>
         </div>
@@ -137,7 +137,9 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
       )}
       <button className={'resource-entry' + (data.resources_ready ? ' ready' : '')}
         data-page="resources" onClick={() => go('resources')}>
-        <FolderOpen size={25} aria-hidden="true" />
+        <span className="resource-entry-icon" aria-hidden="true">
+          <FolderOpen size={20} />
+        </span>
         <span>
           <strong>实验室资源</strong>
           <small>
@@ -148,7 +150,7 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
                 : '共 ' + resources.length + ' 项'}
           </small>
         </span>
-        <ChevronRight size={20} aria-hidden="true" />
+        <ChevronRight size={18} aria-hidden="true" />
       </button>
       <dl className="metrics">
         <div title={c.target ?? undefined}>
@@ -174,11 +176,11 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
       </dl>
       <footer className="shortcuts">
         <button data-page="diagnostics" onClick={() => go('diagnostics')}>
-          <Activity size={16} aria-hidden="true" />
+          <Activity size={15} aria-hidden="true" />
           连接诊断
         </button>
         <button data-page="details" onClick={() => go('details')}>
-          <Info size={16} aria-hidden="true" />
+          <Info size={15} aria-hidden="true" />
           连接详情
         </button>
       </footer>

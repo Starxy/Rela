@@ -21,7 +21,7 @@ export function ConnectionPath({ stage }: { stage: Stage }) {
               aria-current={current ? 'step' : undefined}>
             {index > 0 && <span className="wire" aria-hidden="true" />}
             <span className="socket" aria-hidden="true">
-              {done ? <Check size={13} strokeWidth={2.8} /> : <span className="contacts" />}
+              {done ? <Check size={12} strokeWidth={2.8} /> : <span className="contacts" />}
             </span>
             <span>{label}<span className="sr-only">{done ? '已就绪' : current ? '处理中' : '未确认'}</span></span>
           </li>
