@@ -11,6 +11,7 @@
       nsis_tauri_utils::SemverCompare "${VERSION}" $0
       Pop $0
       ${If} $0 = 1
+      ${OrIf} $0 = 0
         ; Inherited only by children of this installer. Tauri may run the
         ; previous uninstaller before copying the new version.
         System::Call 'kernel32::SetEnvironmentVariableW(w "RELA_OVERLAY_DIRECTORY", w "$INSTDIR") i .r0'

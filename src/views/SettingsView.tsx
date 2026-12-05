@@ -4,18 +4,63 @@ import { ChevronDown } from 'lucide-react'
 import { api } from '../services/actions'
 import { validCredential } from '../services/credential'
 import type { Settings, Snapshot } from '../types/protocol'
-import { CredentialField, lines, Page, Switch, type Run } from './shared'
+import { CredentialField, lines, Page, Switch, type Notify, type Run } from './shared'
 
-export function SettingsView({ data, back, run }: { data: Snapshot; back: () => void; run: Run }) {
-  const [edit, setEdit] = useState<Settings>({ ...data.settings })
+function validIpv4(value: string): boolean {
+  const parts = value.split('.')
+  if (parts.length !== 4) return false
+  return parts.every((part) => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255)
+}
+
+function validHttpsUrl(value: string): boolean {
+  if (value.length > 2048 || /[\\"\s]/.test(value)) return false
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
+function sameList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((item, i) => item === b[i])
+}
+
+export function SettingsView({
+  data,
+  back,
+  run,
+  notify,
+}: {
+  data: Snapshot
+  back: () => void
+  run: Run
+  notify?: Notify
+}) {
+  const [draft, setDraft] = useState<Partial<Settings>>({})
+  const [networkDraft, setNetworkDraft] = useState<string>()
+  const [peersDraft, setPeersDraft] = useState<string>()
   const [key, setKey] = useState('')
   const [changeKey, setChangeKey] = useState(false)
   const [confirm, setConfirm] = useState<'clear' | 'uninstall'>()
   const [saving, setSaving] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [fieldError, setFieldError] = useState<{ field: 'gateway' | 'url'; message: string } | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+
+  const edit: Settings = {
+    ...data.settings,
+    ...draft,
+  }
+  const networkValue =
+    networkDraft !== undefined ? networkDraft : (data.settings.network_override ?? data.default_network)
+  const peersValue =
+    peersDraft !== undefined ? peersDraft : (edit.peers_override?.join('\n') ?? data.default_peers.join('\n'))
+
   const online = data.connection.stage === 'connected'
   const disconnected = data.connection.stage === 'idle' || data.connection.stage === 'failed'
   const canSave = !saving && !!edit.device_name.trim() && (!key || (validCredential(key) && disconnected))
+
   useEffect(() => {
     const element = dialog.current
     if (!confirm || !element) return
@@ -26,31 +71,73 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
     }
   }, [confirm])
+
   const set = <K extends keyof Settings>(name: K, value: Settings[K]) =>
-    setEdit((old) => ({ ...old, [name]: value }))
+    setDraft((old) => {
+      const next = { ...old, [name]: value }
+      if (next[name] === data.settings[name]) delete next[name]
+      return next
+    })
+
   const save = (reconnect: boolean) => {
     if (!canSave) return
+    const gatewayIp = edit.gateway_ip?.trim() || null
+    if (gatewayIp && !validIpv4(gatewayIp)) {
+      const msg = '请输入有效的校园网关 IPv4 地址。'
+      setFieldError({ field: 'gateway', message: msg })
+      notify?.(msg, true)
+      return
+    }
+    const customUrl = edit.custom_resources_url?.trim() || null
+    if (customUrl && !validHttpsUrl(customUrl)) {
+      const msg = '配置源地址必须以 https:// 开头。'
+      setFieldError({ field: 'url', message: msg })
+      notify?.(msg, true)
+      return
+    }
+    setFieldError(null)
+
+    const net = networkValue.trim()
+    const network_override = net && net !== data.default_network ? net : null
+    const peers_override =
+      peersDraft === undefined
+        ? edit.peers_override
+        : (() => {
+            const parsed = lines(peersDraft)
+            return parsed.length > 0 && !sameList(parsed, data.default_peers) ? parsed : null
+          })()
+    const nextSettings: Settings = {
+      ...edit,
+      device_name: edit.device_name.trim(),
+      network_override,
+      peers_override,
+      gateway_ip: gatewayIp,
+      custom_resources_url: customUrl,
+    }
+    const nextEffectiveNetwork = nextSettings.network_override ?? data.default_network
+    const nextEffectivePeers = nextSettings.peers_override ?? data.default_peers
+    const networkChanged =
+      nextSettings.device_name !== data.settings.device_name ||
+      nextSettings.private_mode !== data.settings.private_mode ||
+      nextSettings.disable_p2p !== data.settings.disable_p2p ||
+      nextEffectiveNetwork !== data.effective.network ||
+      !sameList(nextEffectivePeers, data.effective.peers)
+
     setSaving(true)
     void run(
       async () => {
-        await api.save(
-          {
-            ...edit,
-            device_name: edit.device_name.trim(),
-            network_override: edit.network_override?.trim() || null,
-            peers_override: edit.peers_override?.map((s) => s.trim()).filter(Boolean).length
-              ? lines(edit.peers_override.join('\n'))
-              : null,
-          },
-          key || null,
-        )
+        await api.save(nextSettings, key || null)
+        setDraft({})
+        setNetworkDraft(undefined)
+        setPeersDraft(undefined)
         setKey('')
         setChangeKey(false)
         if (reconnect) await api.reconnect()
       },
-      online && !reconnect ? '配置已保存，网络变更将在重连后生效。' : '设置已保存',
+      online && !reconnect && networkChanged ? '配置已保存，网络变更将在重连后生效。' : '设置已保存',
     ).finally(() => setSaving(false))
   }
+
   return (
     <Page title="设置" back={back} footer={
       <div className="buttons">
@@ -87,7 +174,7 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
           <strong>{data.effective.network}</strong>
           <button
             className="text"
-            disabled={data.sync_status === '同步中'}
+            disabled={data.syncing}
             onClick={() => void run(api.sync)}
           >
             立即同步
@@ -95,7 +182,7 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
         </div>
         <small>
           {data.sync_status}
-          {data.manifest_version !== null && ' · 清单 v' + data.manifest_version}
+          {' · 清单 v' + data.manifest_version}
           {data.synced_at && ' · ' + new Date(data.synced_at).toLocaleString('zh-CN')}
         </small>
         <div className="row">
@@ -110,6 +197,7 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
             清除凭据
           </button>
         </div>
+        {data.credential_error && <p className="error" role="alert">{data.credential_error.message}</p>}
         {changeKey && <CredentialField value={key} change={setKey} run={run} />}
         {!disconnected && changeKey && (
           <p>
@@ -123,44 +211,61 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
       <details className="advanced">
         <summary>
           高级网络设置
-          <ChevronDown size={16} />
+          <ChevronDown size={16} aria-hidden="true" />
         </summary>
         <small>普通成员无需修改</small>
         <label>
           网络名称
           <input
-            value={edit.network_override ?? data.default_network}
+            value={networkValue}
+            maxLength={128}
             onChange={(e) => {
-              set('network_override', e.target.value || null)
-              setChangeKey(true)
+              const value = e.target.value
+              setNetworkDraft(value)
+              const target = value.trim() || data.default_network
+              if (target !== data.effective.network) setChangeKey(true)
             }}
           />
         </label>
         <label>
           连接节点
           <textarea
-            value={edit.peers_override?.join('\n') ?? data.default_peers.join('\n')}
-            onChange={(e) => set('peers_override', e.target.value.split('\n'))}
+            value={peersValue}
+            onChange={(e) => setPeersDraft(e.target.value)}
           />
         </label>
         <button
           className="text"
-          onClick={() =>
+          disabled={restoring}
+          onClick={() => {
+            if (restoring) return
+            setRestoring(true)
             void run(async () => {
               await api.restore()
-              setEdit((s) => ({ ...s, network_override: null, peers_override: null }))
-            }, '已恢复默认线路')
-          }
+              setDraft((old) => ({ ...old, peers_override: null }))
+              setPeersDraft(undefined)
+            }, '已恢复默认线路').finally(() => setRestoring(false))
+          }}
         >
-          恢复线上默认节点
+          {restoring ? '正在恢复…' : '恢复线上默认节点'}
         </button>
         <label>
           校园网关 IPv4（可选）
           <input
             value={edit.gateway_ip ?? ''}
-            onChange={(e) => set('gateway_ip', e.target.value || null)}
+            aria-invalid={fieldError?.field === 'gateway'}
+            aria-describedby={fieldError?.field === 'gateway' ? 'gateway-error' : undefined}
+            onChange={(e) => {
+              if (fieldError?.field === 'gateway') setFieldError(null)
+              set('gateway_ip', e.target.value || null)
+            }}
             placeholder="留空时检测远端节点"
           />
+          {fieldError?.field === 'gateway' && (
+            <small className="error" id="gateway-error" role="alert">
+              {fieldError.message}
+            </small>
+          )}
         </label>
         <Switch name="私有模式" checked={edit.private_mode} onChange={(v) => set('private_mode', v)} />
         <Switch name="禁用 P2P" checked={edit.disable_p2p} onChange={(v) => set('disable_p2p', v)} />
@@ -170,8 +275,18 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
             value={edit.custom_resources_url ?? ''}
             type="url"
             placeholder="https://"
-            onChange={(e) => set('custom_resources_url', e.target.value || null)}
+            aria-invalid={fieldError?.field === 'url'}
+            aria-describedby={fieldError?.field === 'url' ? 'source-error' : undefined}
+            onChange={(e) => {
+              if (fieldError?.field === 'url') setFieldError(null)
+              set('custom_resources_url', e.target.value || null)
+            }}
           />
+          {fieldError?.field === 'url' && (
+            <small className="error" id="source-error" role="alert">
+              {fieldError.message}
+            </small>
+          )}
         </label>
       </details>
       <section className="group">
@@ -179,7 +294,7 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
         <p>
           Rela {data.version} · EasyTier {data.engine_version}
         </p>
-        <UpdateCheck run={run} />
+        <UpdateCheck run={run} update={data.update} />
         <button className="text danger" onClick={() => setConfirm('uninstall')}>
           卸载本机网络服务
         </button>
@@ -206,6 +321,13 @@ export function SettingsView({ data, back, run }: { data: Snapshot; back: () => 
                 onClick={() => {
                   const op = confirm
                   setConfirm(undefined)
+                  if (op === 'uninstall') {
+                    setDraft((old) => {
+                      const next = { ...old }
+                      delete next.launch_at_login
+                      return next
+                    })
+                  }
                   void run(op === 'clear' ? () => api.save(data.settings, null, true) : api.uninstall)
                 }}
               >

@@ -12,7 +12,7 @@ use std::{
     io::{Read, Write},
     mem::{size_of, zeroed},
     os::windows::{
-        fs::OpenOptionsExt,
+        fs::{MetadataExt, OpenOptionsExt},
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
     path::{Path, PathBuf},
@@ -23,8 +23,11 @@ use windows_sys::Win32::{
         ERROR_CANCELLED, GENERIC_WRITE, GetLastError, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
     },
     Security::SECURITY_ATTRIBUTES,
-    Storage::FileSystem::{CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_TEMPORARY, FILE_SHARE_READ},
-    System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
+    Storage::FileSystem::{
+        CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TEMPORARY,
+        FILE_SHARE_READ,
+    },
+    System::Threading::{GetExitCodeProcess, WaitForSingleObject},
     UI::{
         Shell::{
             IsUserAnAdmin, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
@@ -131,7 +134,7 @@ fn launch(mode: &str, request: Option<&Path>) -> Result<()> {
     }
     let proc = unsafe { OwnedHandle::from_raw_handle(info.hProcess) };
     let mut exit = 1;
-    if unsafe { WaitForSingleObject(proc.as_raw_handle(), INFINITE) } != WAIT_OBJECT_0
+    if unsafe { WaitForSingleObject(proc.as_raw_handle(), 120_000) } != WAIT_OBJECT_0
         || unsafe { GetExitCodeProcess(proc.as_raw_handle(), &mut exit) } == 0
         || exit != 0
     {
@@ -160,16 +163,24 @@ pub fn entry(args: &[std::ffi::OsString]) -> Option<Result<()>> {
     })
 }
 fn apply(path: &Path) -> Result<()> {
-    let file = File::options()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .open(path)
-        .map_err(|_| STORAGE)?;
-    let sid = security::file_owner_sid(&file)?;
-    let mut blob = Vec::new();
-    file.take(65537)
-        .read_to_end(&mut blob)
-        .map_err(|_| STORAGE)?;
+    let (sid, blob) = {
+        let meta = fs::symlink_metadata(path).map_err(|_| STORAGE)?;
+        if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(FAILED);
+        }
+        let file = File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+            .map_err(|_| STORAGE)?;
+        let sid = security::file_owner_sid(&file)?;
+        let mut blob = Vec::new();
+        file.take(65537)
+            .read_to_end(&mut blob)
+            .map_err(|_| STORAGE)?;
+        (sid, blob)
+    };
+    let _ = fs::remove_file(path);
     if blob.len() > 65536 {
         return Err(FAILED);
     }

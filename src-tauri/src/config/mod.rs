@@ -3,14 +3,16 @@ pub mod store;
 pub mod sync;
 pub mod validate;
 use crate::protocol::{INVALID, Result};
-use schema::{Cache, Resource};
+use schema::{Cache, Manifest, Resource};
 use serde::{Deserialize, Serialize};
-use std::net::Ipv4Addr;
+use std::{net::Ipv4Addr, sync::LazyLock};
 
-pub const BUILTIN_NETWORK: &str = "lab201";
-pub const BUILTIN_PEER: &str = "tcp://47.93.55.228:12010";
+static BUNDLED_MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
+    Manifest::parse(include_bytes!("../../../resources.json"))
+        .expect("invalid bundled resources.json")
+});
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Settings {
     pub schema_version: u8,
     pub device_name: String,
@@ -81,19 +83,28 @@ pub struct Effective {
     pub peers: Vec<String>,
     pub resources: Vec<Resource>,
 }
+pub fn bundled_manifest() -> &'static Manifest {
+    &BUNDLED_MANIFEST
+}
+pub fn current_manifest(cache: Option<&Cache>) -> &Manifest {
+    let bundled = bundled_manifest();
+    match cache {
+        Some(c) if !c.is_retired_placeholder() && !c.is_stale_mirror() => &c.manifest,
+        _ => bundled,
+    }
+}
 pub fn merge(s: &Settings, cache: Option<&Cache>) -> Effective {
-    let manifest = cache.map(|c| &c.manifest);
-    let default = manifest.map_or(BUILTIN_NETWORK, |m| &m.network);
-    let network = s.network_override.as_deref().unwrap_or(default);
+    let manifest = current_manifest(cache);
+    let network = s.network_override.as_deref().unwrap_or(&manifest.network);
     let peers = s
         .peers_override
         .clone()
-        .or_else(|| manifest.map(|m| m.peer.clone()))
-        .unwrap_or_else(|| vec![BUILTIN_PEER.into()]);
-    let resources = manifest
-        .filter(|_| network == default)
-        .map(|m| m.resources.clone())
-        .unwrap_or_default();
+        .unwrap_or_else(|| manifest.peer.clone());
+    let resources = if network == manifest.network {
+        manifest.resources.clone()
+    } else {
+        Vec::new()
+    };
     Effective {
         network: network.into(),
         peers,

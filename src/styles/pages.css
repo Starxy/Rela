@@ -29,14 +29,33 @@
 .search input[type='search'] { padding-inline-start: 37px; }
 .progress-note, .export-path { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .export-path { margin-bottom: 7px; max-height: 16dvh; overflow: auto; }
-.resource { position: relative; padding-block: 13px 14px; }
+.resource-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; margin-bottom: 8px; }
+.resource-tools small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.resource { position: relative; padding-block: 13px 14px; border-radius: 10px; }
+.resource:has(.ssh-resource) {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  transition: background-color 140ms var(--ease);
+}
+.resource:has(.ssh-resource:enabled:hover) { background: var(--tint); }
+.resource:has(.ssh-resource:enabled:active) { background: color-mix(in srgb, var(--tint) 75%, var(--line)); }
 .ssh-resource { padding: 0; text-align: start; }
-.ssh-resource::after { content: ''; position: absolute; inset: 0; }
+.ssh-resource::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
 .ssh-resource:focus-visible { outline: none; }
-.ssh-resource:focus-visible::after { outline: 2px solid var(--action); outline-offset: 2px; }
-.ssh-copy-hint { display: inline-flex; align-items: center; gap: 5px; color: var(--action); font-size: .8125rem; }
+.ssh-resource:focus-visible::after { outline: 2px solid var(--action); outline-offset: -2px; }
+.ssh-copy-hint {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--action);
+  font-size: .8125rem;
+}
+.ssh-copy-hint svg { flex: none; }
+.ssh-copy-hint.copied { color: var(--success); }
 .resource + .resource { border-top: 1px solid var(--line); }
-.resource:first-child { padding-top: 2px; }
+.resource:first-of-type { padding-top: 8px; }
 .resource header, .resource footer, .check-heading, .report-meta, .row, .update-check {
   display: flex;
   align-items: center;
@@ -49,8 +68,11 @@
   align-items: center;
   gap: 4px;
   font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
+.resource-status.reachable { color: var(--success); }
+.resource-status.attention { color: var(--attention); }
 .resource > p, .checks p {
   margin-top: 3px;
   color: var(--muted);
@@ -65,7 +87,13 @@
   font: 600 .8125rem/1.4 var(--data-font);
 }
 .endpoint code, .facts dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.endpoint code { font: .8125rem/1.45 Consolas, monospace; }
+.endpoint code {
+  position: relative;
+  z-index: 1;
+  user-select: text;
+  cursor: text;
+  font: .8125rem/1.45 var(--mono-font);
+}
 .resource footer button { flex: none; }
 .resource .open-resource { min-height: 34px; padding: 4px 9px; font-size: .8125rem; }
 .report-meta { justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }

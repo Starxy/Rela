@@ -19,6 +19,7 @@ use windows_sys::Win32::{
     System::Services::*,
 };
 const SERVICE_NAME: &str = "RelaEasyTier";
+pub(super) const PIPE_PORTAL: &str = "pipe://rela";
 pub(super) const AUTO_PORTAL: &str = "127.0.0.1:35888+";
 const UPGRADE: AppError = AppError::new(
     "permission_required",
@@ -196,17 +197,12 @@ pub(super) fn registration(binary: &str, root: &Path) -> Option<Registration> {
         return None;
     }
     let current = path_argument_matches(&args[0], &root.join("engine").join("easytier-core.exe"));
+    let legacy_bin = current
+        || path_argument_matches(&args[0], &root.join("engine-v2").join("easytier-core.exe"));
     match args[5].as_str() {
-        AUTO_PORTAL if current => Some(Registration::Current),
-        PORTAL
-            if current
-                || path_argument_matches(
-                    &args[0],
-                    &root.join("engine-v2").join("easytier-core.exe"),
-                ) =>
-        {
-            Some(Registration::Legacy)
-        }
+        PIPE_PORTAL if current => Some(Registration::Current),
+        AUTO_PORTAL if current => Some(Registration::Legacy),
+        PORTAL if legacy_bin => Some(Registration::Legacy),
         _ => None,
     }
 }
@@ -241,7 +237,7 @@ pub(super) fn is_current() -> Result<bool, AppError> {
     Ok(matches!(owned_handle(0)?, Some((_, Registration::Current))))
 }
 
-pub(super) fn running_portal() -> Result<Option<String>, AppError> {
+pub(super) fn running_pipe() -> Result<Option<(String, u32)>, AppError> {
     let Some((service, kind)) = owned_handle(SERVICE_QUERY_STATUS)? else {
         return Ok(None);
     };
@@ -252,8 +248,11 @@ pub(super) fn running_portal() -> Result<Option<String>, AppError> {
     if kind == Registration::Legacy {
         return Err(UPGRADE);
     }
-    let port = super::net::published_port(&service_directory()?.join("core.rpc"), pid)?;
-    Ok(port.map(|port| format!("127.0.0.1:{port}")))
+    let Some(pipe) = super::net::published_pipe(&service_directory()?.join("core.rpc"), pid)?
+    else {
+        return Ok(None);
+    };
+    Ok(Some((pipe, pid)))
 }
 pub fn stop() -> Result<(), AppError> {
     match state()? {

@@ -1,5 +1,5 @@
 use crate::{
-    config::sync::{Fetch, Http, Response},
+    config::sync::{Fetch, Response},
     protocol::{AppError, INVALID, Result},
     state::{Backend, publish},
 };
@@ -57,7 +57,8 @@ pub fn latest(fetch: &dyn Fetch, current: &str) -> Result<Option<Release>> {
 pub fn check(app: &AppHandle) -> Result<Option<Release>> {
     let state = app.state::<Backend>();
     let _lock = state.checking.lock().unwrap_or_else(|p| p.into_inner());
-    let release = latest(&Http::new()?, env!("CARGO_PKG_VERSION"))?;
+    let client = state.http().map_err(|_| UNAVAILABLE)?;
+    let release = latest(&client, env!("CARGO_PKG_VERSION"))?;
     let mut d = state.lock();
     d.release = release.clone();
     d.snapshot.update = visible(
@@ -72,28 +73,36 @@ pub fn visible(release: Option<Release>, ignored: Option<&str>) -> Option<Releas
 }
 pub fn ignore(app: &AppHandle, version: &str) -> Result<()> {
     let state = app.state::<Backend>();
-    let mut d = state.lock();
-    if d.release.as_ref().is_none_or(|r| r.version != version) {
-        return Err(INVALID);
-    }
-    let mut config = d.snapshot.settings.clone();
+    let _storage = state.storage_lock.lock().unwrap_or_else(|p| p.into_inner());
+    let mut config = {
+        let d = state.lock();
+        if d.release.as_ref().is_none_or(|r| r.version != version) {
+            return Err(INVALID);
+        }
+        d.snapshot.settings.clone()
+    };
     config.ignored_release_version = Some(version.into());
     state.store.write_settings(&config)?;
-    d.snapshot.settings = config;
-    d.snapshot.update = None;
+    let mut d = state.lock();
+    d.snapshot.settings.ignored_release_version = Some(version.into());
+    d.snapshot.update = visible(
+        d.release.clone(),
+        d.snapshot.settings.ignored_release_version.as_deref(),
+    );
     publish(app, &mut d);
     Ok(())
 }
 pub fn open(app: &AppHandle, version: &str) -> Result<()> {
     let state = app.state::<Backend>();
-    let d = state.lock();
-    let r = d
-        .release
-        .as_ref()
-        .filter(|r| r.version == version)
-        .ok_or(INVALID)?;
+    let tag = {
+        let d = state.lock();
+        d.release
+            .as_ref()
+            .filter(|r| r.version == version)
+            .map(|r| r.tag.clone())
+            .ok_or(INVALID)?
+    };
     state.store.platform.open_web(&format!(
-        "https://github.com/Starxy/Rela/releases/tag/{}",
-        r.tag
+        "https://github.com/Starxy/Rela/releases/tag/{tag}"
     ))
 }

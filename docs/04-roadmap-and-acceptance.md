@@ -30,7 +30,7 @@ flowchart LR
 - **关键任务**：
   1. 编写 `scripts/prepare-easytier.mjs`，校验官方 v2.7.1 发行归档和对应源码。v0.2.0 从源码关闭 `faketcp` 编译 Core 和 CLI，复用归档中的 Wintun。校验 PE 导入、版本与文件 SHA-256，只分发 `easytier-core.exe`、`easytier-cli.exe` 和 `wintun.dll`。
   2. 实现 `engine/toml_gen.rs`（Secure Mode `local_private_key` + X25519 公钥推导）与 `engine/cli_rpc.rs`（严格适配 2.7 protobuf JSON 省略 `status=0` 语义、丢弃 `node.config`、正确区分 `next_hop_lat` 与 `path_latency`）。
-  3. 实现 `platform/windows.rs` 的服务控制：一次性 UAC Helper（`--elevate-deploy`）完成引擎部署、受保护 `core.toml`、`deployed.json`、服务注册（`--core-args`）与授予当前用户 SID 启停权限；日常连接/断开/退出断连在哈希一致时走普通权限 SCM 启停（0 次 UAC）；实现 `--elevate-uninstall` 一键卸载服务。
+  3. 实现 `platform/windows/` 与 `platform/unix/` 服务控制：Windows 采用一次性 UAC Helper（`--elevate-deploy`）完成引擎部署、受保护 `core.toml`、`deployed.json`、受限 Named Pipe 只读 RPC（`pipe://rela`）与当前用户 SID 启停授权；日常连接/断开/退出断连在哈希一致时免 UAC 启停；支持 `--elevate-uninstall` 一键卸载服务。macOS/Linux 通过 LaunchDaemon / systemd 受限 Unix 套接字代理实现同等隔离。
   4. 实现后端状态机循环与 `rela://state-changed` 事件推送机制。
 - **阶段退出门槛**：
   - 本地隔离 `no_tun` 双节点集成测试通过（验证 TOML 凭据握手成功、错误凭据拒绝、RPC 状态解析正确）；Rust 单元测试覆盖 X25519 RFC 7748 向量、TOML 生成、protobuf JSON 边界解析与 `deployed.json` 比对逻辑。
@@ -40,7 +40,7 @@ flowchart LR
 - **关键任务**：
   1. 实现 **OnboardingView**（无凭据直达、一键粘贴校验、默认预填系统主机名、折叠高级选项、一步“保存并立即连接”）。
   2. 实现 **HomeView**（5 态开关与实时连接子阶段反馈、已连接点击复制虚拟 IP、3 项精简指标卡、资源入口与连接详情）。
-  3. 实现 **ResourcesView**（有界并发 TCP 端口探测、手动刷新、搜索、复制 SSH 连接说明，以及打开 Web/NAS 和复制地址）。
+  3. 实现 **ResourcesView**（可取消有界并发 TCP 端口探测、同步清单与重测端口、搜索、复制 SSH 连接说明，以及打开 Web/NAS 和复制地址）。
   4. 实现 **SettingsView**（常规与真实可用的“开机自启 / 启动后自动连接”、接入与凭据、默认折叠的高级网络设置、关于与“卸载本机网络服务”）。
   5. 实现 **tray.rs**（实时动态 Tooltip 与菜单：连接/断开、打开主窗口、实验室资源、退出 Rela 自动停止服务断连）及 `--minimized` 静默自启路径。
 - **阶段退出门槛**：
@@ -80,6 +80,12 @@ flowchart LR
 - [x] **M3** 组件测试覆盖引导粘贴、连接中取消、复制 IP、资源搜索与复制。临时存储和平台替身验证自启写入回滚、凭据保护及先停服务再退出。绿色包在含中文与空格的目录启动，真实 WebView2 在离线环境显示 400 × 580 引导页；已核对明暗主界面、详情与设置入口。
 - [x] **M4** 在同一绿色包内运行五项诊断并导出到同级 `data/logs`。测试核对屏幕、摘要和导出文件的对应关系及敏感字段排除，覆盖稳定版比较、镜像回退、暂无公开版本和忽略记录持久化。
 - [x] **M5** 本地通过格式检查、Clippy、Rust 测试、ESLint、TypeScript、Vitest 和生产构建。对实际 NSIS 与 ZIP 逐文件核验，两包共享同一套引擎字节，ZIP 内外 SHA-256 清单通过。对应 Windows CI 配置见 [ci.yml](../.github/workflows/ci.yml)。
+
+### v0.3.3 演进与加固记录
+
+- **Windows 只读 Named Pipe RPC 与 Unix 升级安全**：Windows 引擎默认改用受 ACL 保护的只读 Named Pipe（`pipe://rela`，隐藏 `node.config`）；Unix 服务单位改为结构化归属校验并自动迁移旧版单元，修复卸载清理与进程退出路径。
+- **配置与状态韧性**：补齐来源感知的清单防降级逻辑（防止镜像缓存覆盖新版内置或官方源清单）、损坏/新版 `settings.json` 自动备份回退、锁定系统密钥库聚焦/手动重载恢复、可取消且去重的并发端口探测，以及全量阻塞命令异步化。
+- **前端表单与交互**：修复网络名编辑、网关 IPv4 与自定义源校验、`restore_default_peers` 保留自定义网络、独立 `syncing` 与诊断 `level` 枚举字段，以及无跳动提示条和跨平台字体回退。
 
 ## 3. Windows 实机验收矩阵（交付门槛）
 

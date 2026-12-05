@@ -193,6 +193,80 @@ fn dynamic_rpc_skips_a_standalone_easytier_and_reselects_on_restart() {
     run_rela(base);
 }
 
+#[cfg(windows)]
+#[test]
+fn named_pipe_rpc_redacts_config_and_rejects_mutations() {
+    use rela::engine::process::query_pipe;
+    let dir = assets::bundle().unwrap();
+    assets::verify(&dir).unwrap();
+    let temp = tempdir().unwrap();
+    let secret = key();
+    let profile = Profile {
+        network: format!("rela-pipe-{}", Uuid::new_v4()),
+        peers: vec!["tcp://127.0.0.1:65530".into()],
+        device_name: "pipe-client".into(),
+        private_mode: true,
+        disable_p2p: true,
+        key: Secret::parse(&secret).unwrap(),
+    };
+    let mut config: toml::Table = toml::from_str(&profile.render().unwrap()).unwrap();
+    config.insert("dhcp".into(), false.into());
+    config.insert("ipv4".into(), "10.250.0.9".into());
+    let mut client = start(
+        temp.path(),
+        &dir,
+        "pipeclient",
+        "pipe://rela",
+        &isolate(config),
+    );
+    let pid = client.child.id();
+    let record = temp.path().join("pipeclient.rpc");
+    let mut pipe = String::new();
+    wait(&mut client, || {
+        let Ok(content) = fs::read_to_string(&record) else {
+            return false;
+        };
+        let Some((p, name)) = content.trim_end().split_once(' ') else {
+            return false;
+        };
+        if p.parse::<u32>() != Ok(pid) || !name.starts_with(r"\\.\pipe\Starxy.Rela.") {
+            return false;
+        }
+        pipe = name.to_owned();
+        query_pipe::<Node>(&dir, &pipe, pid, "rela", &["node"]).is_ok_and(|n| n.inst_id == INSTANCE)
+    });
+    // node_info.config must be redacted and never expose local_private_key.
+    let raw_node: Value = query_pipe(&dir, &pipe, pid, "rela", &["node"]).unwrap();
+    assert_eq!(raw_node["inst_id"].as_str(), Some(INSTANCE));
+    assert!(
+        raw_node
+            .get("config")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .is_empty(),
+        "node.config must be redacted on pipe://rela"
+    );
+    assert!(!raw_node.to_string().contains(&secret));
+    // Read-only queries succeed.
+    let connectors: Vec<Connector> = query_pipe(&dir, &pipe, pid, "rela", &["connector"]).unwrap();
+    assert!(!connectors.is_empty());
+    let routes: Vec<Route> = query_pipe(&dir, &pipe, pid, "rela", &["route"]).unwrap();
+    assert!(routes.iter().any(|r| r.path_len == 0));
+    // Mutable RPC must be rejected on ReadOnlyApiRpcServer.
+    assert!(
+        query_pipe::<Value>(
+            &dir,
+            &pipe,
+            pid,
+            "rela",
+            &["credential", "generate", "--ttl", "120"]
+        )
+        .is_err()
+    );
+    // Mismatched server PID must be rejected by GetNamedPipeServerProcessId check.
+    assert!(query_pipe::<Node>(&dir, &pipe, pid.wrapping_add(1), "rela", &["node"]).is_err());
+}
+
 #[test]
 fn issued_toml_credential_connects_and_unissued_credential_is_rejected() {
     // Suppress loader dialogs in this test process tree (no system-wide setting).

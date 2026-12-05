@@ -8,13 +8,19 @@ pub async fn tcp(peers: &[String]) -> Option<bool> {
     let mut jobs = JoinSet::new();
     let mut all_stream = true;
     for peer in peers {
-        let u = Url::parse(peer).ok()?;
+        let Ok(u) = Url::parse(peer) else {
+            all_stream = false;
+            continue;
+        };
         if !matches!(u.scheme(), "tcp" | "ws" | "wss") {
             all_stream = false;
             continue;
         }
-        let host = u.host_str()?.trim_matches(['[', ']']).to_owned();
-        let port = u.port_or_known_default()?;
+        let (Some(host), Some(port)) = (u.host_str(), u.port_or_known_default()) else {
+            all_stream = false;
+            continue;
+        };
+        let host = host.trim_matches(['[', ']']).to_owned();
         jobs.spawn(async move {
             timeout(
                 Duration::from_millis(1200),

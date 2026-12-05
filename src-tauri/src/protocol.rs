@@ -30,5 +30,4 @@ pub const NETWORK_KEY: AppError = AppError::new(
     "credential_network_mismatch",
     "更换网络时，请同时填写该网络的新凭据。",
 );
-pub const SYNC: AppError =
-    AppError::new("sync_failed", "配置源暂时不可用，正在使用上次可用的线路。");
+pub const SYNC: AppError = AppError::new("sync_failed", "暂时无法同步资源清单，请稍后重试。");

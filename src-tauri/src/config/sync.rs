@@ -6,13 +6,28 @@ use crate::protocol::{Result, SYNC};
 use chrono::Utc;
 use reqwest::{
     blocking::Client,
-    header::{ETAG, IF_NONE_MATCH},
+    header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH},
     redirect::Policy,
 };
-use std::{io::Read, time::Duration};
+use std::{io::Read, sync::LazyLock, time::Duration};
 pub const MIRROR: &str = "https://cdn.jsdelivr.net/gh/Starxy/Rela@main/resources.json";
 pub const OFFICIAL: &str =
     "https://raw.githubusercontent.com/Starxy/Rela/refs/heads/main/resources.json";
+
+impl Cache {
+    pub(super) fn is_retired_placeholder(&self) -> bool {
+        // Manifest versions can go backwards. Match only the published prototype
+        // from the two default sources, leaving custom catalogs and rollbacks intact.
+        static PLACEHOLDER: LazyLock<Manifest> = LazyLock::new(|| {
+            Manifest::parse(include_bytes!("legacy-placeholder.json"))
+                .expect("invalid legacy fixture")
+        });
+        matches!(self.source_url.as_str(), MIRROR | OFFICIAL) && self.manifest == *PLACEHOLDER
+    }
+    pub(super) fn is_stale_mirror(&self) -> bool {
+        self.source_url == MIRROR && self.manifest.version < super::bundled_manifest().version
+    }
+}
 pub enum Response {
     Missing,
     Unchanged,
@@ -21,6 +36,7 @@ pub enum Response {
 pub trait Fetch {
     fn get(&self, url: &str, etag: Option<&str>, seconds: u64) -> Result<Response>;
 }
+#[derive(Clone)]
 pub struct Http(Client);
 impl Http {
     pub fn new() -> Result<Self> {
@@ -36,6 +52,9 @@ impl Http {
 impl Fetch for Http {
     fn get(&self, url: &str, etag: Option<&str>, seconds: u64) -> Result<Response> {
         let mut req = self.0.get(url).timeout(Duration::from_secs(seconds));
+        if matches!(url, MIRROR | OFFICIAL) {
+            req = req.header(CACHE_CONTROL, "no-cache");
+        }
         if let Some(tag) = etag {
             req = req.header(IF_NONE_MATCH, tag);
         }
@@ -89,11 +108,34 @@ pub fn fetch_manifest(
     custom: Option<&str>,
     previous: Option<&Cache>,
 ) -> Result<Cache> {
-    for url in custom.into_iter().chain([MIRROR, OFFICIAL]) {
-        if !validate::https(url) {
-            continue;
+    let bundled_version = super::bundled_manifest().version;
+    let previous_default = previous.filter(|c| {
+        matches!(c.source_url.as_str(), MIRROR | OFFICIAL) && !c.is_retired_placeholder()
+    });
+    let baseline_version =
+        previous_default.map_or(bundled_version, |c| bundled_version.max(c.manifest.version));
+    let prefer_official = custom.is_none()
+        && previous_default
+            .is_some_and(|c| c.source_url == OFFICIAL && c.manifest.version > bundled_version);
+    let defaults = if prefer_official {
+        [OFFICIAL, MIRROR]
+    } else {
+        [MIRROR, OFFICIAL]
+    };
+    let mut sources: Vec<&str> = Vec::with_capacity(3);
+    for url in custom.into_iter().chain(defaults) {
+        if validate::https(url) && !sources.contains(&url) {
+            sources.push(url);
         }
-        let existing = previous.filter(|c| c.source_url == url);
+    }
+    for url in sources {
+        let is_custom = custom == Some(url);
+        let existing = previous.filter(|c| {
+            c.source_url == url
+                && (is_custom
+                    || (!c.is_retired_placeholder()
+                        && !(url == MIRROR && c.manifest.version < baseline_version)))
+        });
         let etag = existing.and_then(|c| c.etag.as_deref());
         let response = client.get(url, etag, if url == OFFICIAL { 5 } else { 4 });
         let time = Utc::now().to_rfc3339();
@@ -105,12 +147,19 @@ pub fn fetch_manifest(
             }
             Ok(Response::Bytes(bytes, etag)) => {
                 if let Ok(manifest) = Manifest::parse(&bytes) {
-                    return Ok(Cache {
+                    let cache = Cache {
                         manifest,
                         etag,
                         source_url: url.into(),
                         synced_at: time,
-                    });
+                    };
+                    if !is_custom
+                        && (cache.is_retired_placeholder()
+                            || (url == MIRROR && cache.manifest.version < baseline_version))
+                    {
+                        continue;
+                    }
+                    return Ok(cache);
                 }
             }
             _ => (),

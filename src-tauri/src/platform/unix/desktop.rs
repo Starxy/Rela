@@ -8,12 +8,14 @@ use crate::{
 };
 use std::{
     fs,
-    io::{Read, Write},
     net::Ipv4Addr,
     path::PathBuf,
     process::{Command, Stdio},
+    time::{Duration, Instant},
 };
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use url::Url;
+use zeroize::Zeroizing;
 
 fn login_file() -> Result<PathBuf> {
     os::login_file().ok_or(STORAGE)
@@ -42,46 +44,71 @@ const OPEN: AppError = AppError::new("resource_open_failed", "无法打开资源
 
 pub fn clipboard_read() -> Result<String> {
     let (cmd, args) = os::clipboard(false);
-    let mut child = Command::new(cmd)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| CLIP)?;
-    let mut text = String::new();
-    let read = child
-        .stdout
-        .take()
-        .ok_or(CLIP)?
-        .take(65537)
-        .read_to_string(&mut text);
-    if read.is_err() || text.len() > 65536 {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(CLIP);
-    }
-    child
-        .wait()
-        .map_err(|_| CLIP)?
-        .success()
-        .then_some(text)
-        .ok_or(CLIP)
+    tauri::async_runtime::block_on(async {
+        let mut child = tokio::process::Command::new(cmd)
+            .args(args)
+            .kill_on_drop(true)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| CLIP)?;
+        let result = tokio::time::timeout(Duration::from_secs(3), async {
+            let mut bytes = Zeroizing::new(Vec::new());
+            child
+                .stdout
+                .take()
+                .ok_or(CLIP)?
+                .take(65537)
+                .read_to_end(&mut bytes)
+                .await
+                .map_err(|_| CLIP)?;
+            if bytes.len() > 65536 || !child.wait().await.map_err(|_| CLIP)?.success() {
+                return Err(CLIP);
+            }
+            String::from_utf8(bytes.to_vec()).map_err(|_| CLIP)
+        })
+        .await
+        .unwrap_or(Err(CLIP));
+        if result.is_err() {
+            let _ = child.kill().await;
+        }
+        result
+    })
 }
 pub fn clipboard_write(text: &str) -> Result<()> {
     let (cmd, args) = os::clipboard(true);
-    let mut child = Command::new(cmd)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| CLIP)?;
-    let result = child.stdin.take().ok_or(CLIP)?.write_all(text.as_bytes());
-    if !child.wait().map_err(|_| CLIP)?.success() || result.is_err() {
-        return Err(CLIP);
-    }
-    Ok(())
+    tauri::async_runtime::block_on(async {
+        let mut child = tokio::process::Command::new(cmd)
+            .args(args)
+            .kill_on_drop(true)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| CLIP)?;
+        let result = tokio::time::timeout(Duration::from_secs(3), async {
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin.write_all(text.as_bytes()).await.map_err(|_| CLIP)?;
+                stdin.shutdown().await.map_err(|_| CLIP)?;
+            } else {
+                return Err(CLIP);
+            }
+            child
+                .wait()
+                .await
+                .map_err(|_| CLIP)?
+                .success()
+                .then_some(())
+                .ok_or(CLIP)
+        })
+        .await
+        .unwrap_or(Err(CLIP));
+        if result.is_err() {
+            let _ = child.kill().await;
+        }
+        result
+    })
 }
 fn launch(cmd: &str, args: &[&str]) -> Result<()> {
     let mut child = Command::new(cmd)
@@ -91,10 +118,19 @@ fn launch(cmd: &str, args: &[&str]) -> Result<()> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| OPEN)?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match child.try_wait().map_err(|_| OPEN)? {
+            Some(status) => return status.success().then_some(()).ok_or(OPEN),
+            None if Instant::now() >= deadline => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            None => std::thread::sleep(Duration::from_millis(25)),
+        }
+    }
 }
 pub fn open_web(address: &str) -> Result<()> {
     let url = validate::web(address).ok_or(INVALID)?;

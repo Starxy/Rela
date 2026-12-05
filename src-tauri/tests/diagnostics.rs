@@ -1,5 +1,5 @@
 use rela::{
-    diagnostics::{export, report},
+    diagnostics::{ProbeSummary, export, report, report_with_probes},
     engine::{
         ServiceState,
         cli_rpc::{Connection, Node, Stage},
@@ -43,10 +43,25 @@ fn exported_report_and_copied_summary_share_five_allowlisted_observations() {
     );
     let tmp = tempfile::tempdir().unwrap();
     let path = export(tmp.path(), &info).unwrap();
+    assert!(
+        std::path::Path::new(&path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("diagnostics-") && n.ends_with(".json"))
+    );
     let bytes = std::fs::read_to_string(path).unwrap();
     let json: serde_json::Value = serde_json::from_str(&bytes).unwrap();
     assert_eq!(json.as_object().unwrap().len(), 3);
     assert_eq!(json["checks"].as_array().unwrap().len(), 5);
+    assert!(
+        json["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| matches!(c["level"].as_str(), Some("ok" | "attention" | "muted")))
+    );
+    assert_eq!(info.checks[0].level, "ok");
+    assert_eq!(info.checks[4].level, "attention");
     assert!(
         info.checks
             .iter()
@@ -64,6 +79,24 @@ fn exported_report_and_copied_summary_share_five_allowlisted_observations() {
             assert!(!s.contains(forbidden));
         }
     }
+    let detailed = report_with_probes(
+        true,
+        Some(&observation),
+        Some(ip),
+        Some(true),
+        None,
+        3,
+        Some(ProbeSummary {
+            reachable: 1,
+            timed_out: 1,
+            unreachable: 1,
+        }),
+    );
+    assert_eq!(detailed.checks[4].level, "attention");
+    assert!(detailed.checks[4].detail.contains("1 / 3"));
+    assert!(detailed.checks[4].detail.contains("1 项超时，1 项不可达"));
     let unknown = report(false, None, None, None, None, 3, None);
     assert!(!unknown.checks.iter().any(|c| c.status == "正常"));
+    assert_eq!(unknown.checks[0].level, "attention");
+    assert!(unknown.checks[0].detail.contains("已跳过服务与接口查询"));
 }

@@ -1,4 +1,4 @@
-use super::scm::{AUTO_PORTAL, Registration, registration, service_control_sddl};
+use super::scm::{AUTO_PORTAL, PIPE_PORTAL, Registration, registration, service_control_sddl};
 use super::util::descriptor;
 use std::{path::Path, ptr::null_mut};
 use windows_sys::Win32::System::Services::SERVICE_CHANGE_CONFIG;
@@ -45,18 +45,21 @@ fn service_controller_permissions_grant_only_start_stop_and_queries_to_the_appro
 fn ownership_checks_the_full_service_image_and_arguments() {
     let root = Path::new(r"C:\ProgramData\Rela");
     let args = r#""C:\ProgramData\Rela\engine\easytier-core.exe" --disable-env-parsing --config-file "C:\ProgramData\Rela\core.toml" --rpc-portal 127.0.0.1:35888 --rpc-portal-whitelist 127.0.0.1/32 --no-listener"#;
-    let current = args.replace("127.0.0.1:35888", AUTO_PORTAL);
+    let current = args.replace("127.0.0.1:35888", PIPE_PORTAL);
+    let legacy_auto = args.replace("127.0.0.1:35888", AUTO_PORTAL);
     let legacy = args.replace(
         r"C:\ProgramData\Rela\engine\",
         r"\\?\C:\ProgramData\Rela\engine-v2\",
     );
     assert_eq!(registration(args, root), Some(Registration::Legacy));
     assert_eq!(registration(&legacy, root), Some(Registration::Legacy));
+    assert_eq!(registration(&legacy_auto, root), Some(Registration::Legacy));
     assert_eq!(registration(&current, root), Some(Registration::Current));
     for changed in [
         args.replace(r"\engine\", r"\unrelated\"),
         args.replace(r"C:\ProgramData\Rela\engine", r"C:\Program Files\EasyTier"),
         current.replace(r"\engine\", r"\engine-v2\"),
+        legacy_auto.replace(r"\engine\", r"\engine-v2\"),
         legacy.replace("core.toml", "official.toml"),
         args.replace("127.0.0.1/32", "0.0.0.0/0"),
         args.replace("35888", "35889"),
@@ -68,29 +71,25 @@ fn ownership_checks_the_full_service_image_and_arguments() {
 }
 
 #[test]
-fn rpc_record_requires_a_live_matching_listener_and_service_pid() {
-    use super::net::published_port;
-    use std::{
-        fs,
-        net::{Ipv4Addr, TcpListener},
-    };
+fn rpc_record_requires_a_matching_service_pid_and_rela_pipe_prefix() {
+    use super::net::{PIPE_PREFIX, published_pipe};
+    use std::fs;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("core.rpc");
     let pid = std::process::id();
-    let (port, listener) = (45000..=u16::MAX)
-        .find_map(|port| {
-            TcpListener::bind((Ipv4Addr::LOCALHOST, port))
-                .ok()
-                .map(|s| (port, s))
-        })
-        .unwrap();
-    assert_eq!(published_port(&file, pid).unwrap(), None);
-    fs::write(&file, format!("{pid} {port}\n")).unwrap();
-    assert_eq!(published_port(&file, pid).unwrap(), Some(port));
-    assert_eq!(published_port(&file, pid + 1).unwrap(), None);
-    fs::write(&file, format!("{} {port}\n", pid + 1)).unwrap();
-    assert_eq!(published_port(&file, pid + 1).unwrap(), None);
-    drop(listener);
-    fs::write(&file, format!("{pid} {port}\n")).unwrap();
-    assert_eq!(published_port(&file, pid).unwrap(), None);
+    let pipe = format!("{PIPE_PREFIX}{pid}.0123456789abcdef");
+    assert_eq!(published_pipe(&file, pid).unwrap(), None);
+    fs::write(&file, format!("{pid} {pipe}\n")).unwrap();
+    assert_eq!(published_pipe(&file, pid).unwrap(), Some(pipe.clone()));
+    assert_eq!(published_pipe(&file, 0).unwrap(), None);
+    assert_eq!(published_pipe(&file, pid + 1).unwrap(), None);
+    for invalid in [
+        format!("{pid} \\\\.\\pipe\\other.{pid}\n"),
+        format!("{pid} {PIPE_PREFIX}\n"),
+        format!("{pid} {PIPE_PREFIX}{pid}\\evil\n"),
+        format!("{pid} {PIPE_PREFIX}{pid}/evil\n"),
+    ] {
+        fs::write(&file, invalid).unwrap();
+        assert_eq!(published_pipe(&file, pid).unwrap(), None);
+    }
 }

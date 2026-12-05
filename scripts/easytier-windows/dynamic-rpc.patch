@@ -1,6 +1,68 @@
+--- a/easytier-core/src/management/instance_rpc/projection.rs
++++ b/easytier-core/src/management/instance_rpc/projection.rs
+@@ -27,13 +27,27 @@ where
+ 
+ #[cfg(feature = "management")]
++static REDACT_NODE_CONFIG: std::sync::atomic::AtomicBool =
++    std::sync::atomic::AtomicBool::new(false);
++
++pub fn set_redact_node_config(redact: bool) {
++    #[cfg(feature = "management")]
++    REDACT_NODE_CONFIG.store(redact, std::sync::atomic::Ordering::Release);
++    #[cfg(not(feature = "management"))]
++    let _ = redact;
++}
++
++#[cfg(feature = "management")]
+ pub(super) fn node_config<H>(instance: &CoreInstance<H>) -> anyhow::Result<String>
+ where
+     H: CoreInstanceHost,
+ {
+     use crate::config::toml::ConfigLoader as _;
++    if REDACT_NODE_CONFIG.load(std::sync::atomic::Ordering::Acquire) {
++        return Ok(String::new());
++    }
+ 
+     instance
+         .toml_config()
+         .ok_or_else(|| anyhow::anyhow!("shared TOML configuration is not available"))
+         .map(|config| config.dump())
+ }
+--- a/easytier-core/src/management/instance_rpc/mod.rs
++++ b/easytier-core/src/management/instance_rpc/mod.rs
+@@ -39,6 +39,7 @@ pub(super) mod full;
+ #[cfg(all(feature = "management", feature = "proxy-packet"))]
+ pub(super) mod packet_proxy;
+ mod projection;
++pub use projection::set_redact_node_config;
+ 
+ #[doc(hidden)]
+ pub trait ReadOnlyInstanceResolver: Clone + Send + Sync + 'static {
+--- a/easytier-core/src/management/mod.rs
++++ b/easytier-core/src/management/mod.rs
+@@ -46,6 +46,7 @@ pub use full::{
+ #[cfg(feature = "management")]
+ pub use full::{application_client, application_snapshot, remote_client};
+ pub use instance_rpc::InstanceManagementRpc;
++pub use instance_rpc::set_redact_node_config;
+ pub use rpc_server_hook::ManagementRpcServerHook;
+ pub use selector::{
+     ManagementInstance, ManagementSelector, resolve_instance, resolve_management_instance,
+--- a/easytier/src/lib.rs
++++ b/easytier/src/lib.rs
+@@ -12,7 +12,9 @@ mod vpn_portal;
+ pub mod common;
+ #[cfg(feature = "management")]
+ pub mod core;
++#[cfg(all(target_os = "windows", feature = "management"))]
++pub mod rela_windows_rpc;
+ #[cfg(feature = "upnp")]
+ pub(crate) mod igd_next;
+ pub mod proto;
+ #[cfg(feature = "management-rpc")]
 --- a/easytier/src/core.rs
 +++ b/easytier/src/core.rs
-@@ -12,7 +12,6 @@ use crate::{
+@@ -13,7 +13,6 @@ use crate::{
      },
      instance::factory::native_cli_instance_manager,
      proto::common::{CompressionAlgoPb, Flags, FlagsPatch, SecureModeConfig},
@@ -8,22 +70,12 @@
      utils::panic::setup_panic_handler,
      web_client,
  };
-@@ -43,6 +42,9 @@ use crate::tunnel::IpScheme;
- use jemalloc_ctl::{Access as _, AsName as _, epoch, stats};
- use serde::Serialize;
- 
-+#[path = "rela_windows_rpc.rs"]
-+mod rela_windows_rpc;
-+
- #[cfg(target_os = "windows")]
- windows_service::define_windows_service!(ffi_service_main, win_service_main);
- 
-@@ -1258,12 +1260,12 @@ async fn run_main(mut cli: Cli) -> anyhow::Result<()> {
+@@ -1258,13 +1257,13 @@ async fn run_main(mut cli: Cli) -> anyhow::Result<()> {
              .with_config_path(cli.config_dir.clone()),
      );
  
 -    let _rpc_server = ApiRpcServer::new(
-+    let (_rpc_server, _rpc_port_record) = rela_windows_rpc::serve(
++    let _rpc_server = crate::rela_windows_rpc::serve(
          cli.rpc_portal_options.rpc_portal,
          cli.rpc_portal_options.rpc_portal_whitelist,
          manager.clone(),
@@ -34,14 +86,36 @@
      .await?;
  
      let _web_client = if let Some(config_server_url_s) = cli.config_server.as_ref() {
+         let wc = web_client::run_web_client(
+--- a/easytier/src/easytier-cli.rs
++++ b/easytier/src/easytier-cli.rs
+@@ -78,10 +78,10 @@ use easytier::{
+             GetGlobalPeerMapRequest, PeerCenterRpc, PeerCenterRpcClientFactory, PeerIdentityType,
+             SecureAuthLevel,
+         },
+-        rpc::standalone::{RuntimeRpcClient, runtime_rpc_client},
+         rpc_types::{controller::BaseController, error::Error as RpcError},
+     },
++    rela_windows_rpc::{RuntimeRpcClient, runtime_rpc_client},
+     tunnel::TunnelScheme,
+     utils::{PeerRoutePair, string::cost_to_str},
+ };
+ 
 --- a/easytier/src/service_manager/mod.rs
 +++ b/easytier/src/service_manager/mod.rs
-@@ -109,4 +109,8 @@ impl ServiceManager {
+@@ -108,9 +108,15 @@ impl ServiceManager {
+ 
          if self.status()? != service_manager::ServiceStatus::NotInstalled {
 +            // Rela validates and removes its own registration before installation.
 +            // A service registered in the meantime must never be updated by name.
-+            anyhow::ensure!(!self.label.to_qualified_name().eq_ignore_ascii_case("RelaEasyTier"),
-+                "RelaEasyTier already exists");
++            anyhow::ensure!(
++                !self.label.to_qualified_name().eq_ignore_ascii_case("RelaEasyTier"),
++                "RelaEasyTier already exists"
++            );
              self.service_manager
                  .update(ctx)
                  .map_err(|e| anyhow::anyhow!("failed to update service: {:?}", e))?;
+             log::info!("Service updated successfully! Service Name: {}", self.label);
+             return Ok(());
+         }
+ 

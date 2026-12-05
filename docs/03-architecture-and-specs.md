@@ -26,8 +26,10 @@ Rela/
 ├── THIRD-PARTY-NOTICES.md           # 第三方运行时声明
 ├── scripts/
 │   ├── prepare-easytier.mjs         # 从固定版本的源码构建并校验各平台的 EasyTier 组件
+│   ├── package-layout.mjs           # 校验各平台随包引擎文件与锁清单布局
 │   ├── package-macos.mjs            # 将桌面应用与系统网络组件打包为 macOS pkg
-│   └── package-portable.mjs         # 打包 Portable ZIP 与 SHA-256 校验文件
+│   ├── package-portable.mjs         # 打包 Portable ZIP 与 SHA-256 校验文件
+│   └── verify-packages.mjs          # 核验安装包与绿色版产物清单及 SHA-256
 ├── src/                             # React + TypeScript 前端
 │   ├── App.tsx                      # 路由/视图切换（引导页 ↔ 主视图 + 弹窗抽屉）
 │   ├── state/useRelaState.ts        # 订阅后端事件流 + 调用 IPC 命令
@@ -42,25 +44,35 @@ Rela/
 └── src-tauri/                       # 单一 Rust 原生后端
     ├── Cargo.toml
     ├── tauri.conf.json
+    ├── capabilities/main.json       # 最小权限声明（仅开放事件订阅）
     ├── installer/hooks.nsh          # NSIS 升级停服务 + 卸载彻底删服务钩子
     └── src/
-        ├── main.rs                  # 入口：拦截 --elevate-deploy / --elevate-uninstall / --minimized
+        ├── main.rs                  # 入口：拦截平台提权助手参数并启动桌面应用
         ├── lib.rs                   # Tauri Builder、单实例、托盘与后台状态机启动
-        ├── protocol.rs              # 前后端共享的强类型 DTO 与统一 AppError
+        ├── protocol.rs              # 统一 AppError 与结果类型定义
         ├── paths.rs                 # 安装版 vs 绿色版（portable.txt）路径解析
-        ├── commands.rs              # 薄封装 Tauri Commands
+        ├── state.rs                 # 全局 Snapshot、配置同步、凭据重载与事件推送
+        ├── settings.rs              # 分层设置校验、保存、恢复默认节点与引导提交
+        ├── commands.rs              # 薄封装 Tauri Commands（阻塞操作经 spawn_blocking）
         ├── tray.rs                  # 动态托盘图标、Tooltip、连接/断开/资源/退出断连菜单
         ├── config/
-        │   ├── mod.rs               # 有效配置合并器（内置兜底 + 线上缓存 + 本地覆盖）
+        │   ├── mod.rs               # Settings、内置清单与有效配置解耦合并器
+        │   ├── schema.rs            # Manifest / Resource / Cache Schema 定义与校验
+        │   ├── validate.rs          # 主机名、HTTPS、节点 URI 与 UNC 路径白名单校验
         │   ├── store.rs             # 极简三文件原子存储（settings / credential / cache）
-        │   └── sync.rs              # 多源回退拉取 resources.json（镜像源 ↔ GitHub Raw）
+        │   ├── sync.rs              # 多源回退拉取 resources.json（来源感知防降级）
+        │   └── legacy-placeholder.json # 旧版 v1 占位清单识别样本
         ├── engine/
-        │   ├── mod.rs               # EasyTierCore 管理器、状态轮询与 Tauri Event 推送
+        │   ├── mod.rs               # 部署摘要比对、服务激活与安全退出逻辑
+        │   ├── worker.rs            # 后台连接状态机线程与事件轮询循环
+        │   ├── observe.rs           # 服务状态与节点/路由观测汇聚
+        │   ├── process.rs           # EasyTier CLI 调用与超时/体积限流封装
+        │   ├── reachability.rs      # 接入节点 TCP 预检与握手错误归因
         │   ├── toml_gen.rs          # Secure Mode TOML 生成与 X25519 公钥推导
         │   ├── cli_rpc.rs           # easytier-cli protobuf JSON 解析与状态真值判定
         │   └── assets.rs            # 按目标平台核验随包组件的 SHA-256
-        ├── resources.rs             # 实验室资源并发 TCP 探测与安全打开
-        ├── diagnostics.rs           # 5 项真实链路诊断与脱敏摘要生成
+        ├── resources.rs             # 实验室资源可取消并发 TCP 探测、SSH 复制与安全打开
+        ├── diagnostics.rs           # 5 项真实链路诊断与脱敏摘要/文件导出
         ├── updater.rs               # 基于 GitHub Releases API 的轻量新版检查
         └── platform/
             ├── mod.rs               # 跨平台抽象 Trait（PlatformOps）
@@ -125,10 +137,11 @@ macOS 的 pkg 与 Linux 的 deb 安装系统所有的组件。首次连接时，
    ```
    - `device_name` 初始默认取操作系统主机名经清洗后的 1–64 字符值（回退 `"Rela-PC"`）。
    - `network_override` 与 `peers_override` 为 `null` 时表示跟随线上/内置默认值。
+   - 磁盘读取对新增字段向前兼容；若 `settings.json` 损坏或校验失败，自动备份为 `settings.json.bak` 并回退默认设置，避免阻塞应用启动。
 
 2. **`credential.bin`**（平台安全存储密文）：
    - 解密后为 UTF-8 JSON：`{ "network_name": "lab201", "credential_secret": "<44字符Base64>" }`。
-   - **安全规则**：前端永远只能拿到 `has_credential: bool`；保存网络名变更时若与已存 `network_name` 不一致，必须显式传入新凭据或先清除旧凭据；若跨电脑/换 Windows 用户导致 DPAPI 无法解密，明确返回 `credential_unreadable` 状态并引导用户重新粘贴凭据。
+   - **安全规则**：前端永远只能拿到 `has_credential: bool`；保存网络名变更时若与已存 `network_name` 不一致，必须显式传入新凭据或先清除旧凭据；若跨电脑/换 Windows 用户导致 DPAPI 无法解密，返回 `credential_unreadable`；若 Unix 密钥库尚未解锁，返回 `keyring_unavailable`，并在窗口聚焦或用户点击「重试读取凭据」时自动重新读取并在需要时补发开机自动连接。
 
 3. **`resources.cache.json`**（线上清单缓存）：
    - 存放最近一次校验通过的 `resources.json` 对象，附加本地元数据 `etag: Option<String>`、`synced_at: String`（RFC 3339）与 `source_url: String`。
@@ -164,33 +177,33 @@ macOS 的 pkg 与 Linux 的 deb 安装系统所有的组件。首次连接时，
 - `peer`：1–16 个去重合法节点 URI（`tcp` / `udp` / `quic` / `ws` / `wss`），禁止含用户名、密码、查询参数或片段。
 - `resources`：最多 256 项，`id` 唯一；禁止包含 `credential` 或 `availability` 等字段。
   - `ssh`：合法主机名或 IPv4/IPv6 + 必填端口 `1–65535`（禁止命令行注入字符）。
-  - `web`：仅允许 `http://` 或 `https://` URL，禁止 URL 内嵌账号密码。
+  - `web`：仅允许 `http://` 或 `https://` URL（端口必须 `> 0`），禁止 URL 内嵌账号密码；若显式提供 `port`，探测与打开均采用该端口。
   - `nas`：合法 Windows UNC 路径 `\\host\share[\subpath]`，禁止路径穿越（`..`）、设备路径（`\\?\`）与非法字符。
 
 ### 4.2 多源回退拉取策略
 
-客户端内置默认配置源列表（若用户在高级设置填写了 `custom_resources_url` 则插在首位）：
-1. 国内镜像源（例如 jsDelivr / 实验室托管镜像或可靠加速源，单源超时 **4 秒**）。
+客户端内置默认配置源列表（若用户在高级设置填写了 `custom_resources_url` 则插在首位并去重）：
+1. 国内镜像源（jsDelivr，单源超时 **4 秒**）；若上次同步来自官方源且版本号高于随包内置清单，则优先尝试官方源再回退镜像源。
 2. 官方直连源：`https://raw.githubusercontent.com/Starxy/Rela/refs/heads/main/resources.json`（超时 **5 秒**）。
 
 拉取流程：
 - 限制仅允许 HTTPS 协议与可控重定向次数（≤ 3 次），响应体严格限流 ≤ 512 KiB。
 - 支持 `If-None-Match`（ETag）减少重复流量；任一源返回 `200` 且通过 Schema 严格校验后即原子更新 `resources.cache.json` 并停止尝试后续源。
+- 默认源请求同时要求缓存重新验证，并按来源防止 CDN 缓存回退：镜像源返回低于内置清单或已同步基线版本的内容（含旧版 Spark 占位清单）时继续尝试官方源，仅官方源或自定义源可授权版本回滚；本地缓存若来自镜像源且版本低于内置清单，读取时回退内置清单。
 - 全部源失败时保留现有缓存（无缓存则使用编译内置兜底），绝不影响连接。
 
 ### 4.3 内置兜底与覆盖解耦合并规则
 
-编译期内置离线兜底常量：
-- `BUILTIN_NETWORK = "lab201"`
-- `BUILTIN_PEERS = ["tcp://47.93.55.228:12010"]`
+编译时将仓库根目录的 `resources.json` 随包内置。无可用缓存时，使用这份清单的网络、节点及资源。同步时间只记录实际成功的远程同步。
 
 最终生效配置计算规则（**实现节点覆盖与资源同步解耦的关键**）：
 
 ```text
-effective_network   = settings.network_override ?? cache.network ?? BUILTIN_NETWORK
-effective_peers     = settings.peers_override   ?? cache.peer    ?? BUILTIN_PEERS
-effective_resources = if effective_network == (cache.network ?? BUILTIN_NETWORK)
-                        then cache.resources (无缓存为空列表)
+manifest            = cache.manifest ?? bundled_manifest
+effective_network   = settings.network_override ?? manifest.network
+effective_peers     = settings.peers_override   ?? manifest.peer
+effective_resources = if effective_network == manifest.network
+                        then manifest.resources
                         else []  // 接入其他独立网络时不混淆展示 lab201 专属资源
 ```
 
@@ -247,7 +260,7 @@ sequenceDiagram
     participant Meta as "ProgramData/Rela/deployed.json (只读)"
     participant Helper as "Rela.exe --elevate-deploy (一次性 UAC)"
     participant SCM as "Windows SCM (RelaEasyTier)"
-    participant Core as "EasyTier Core（本机动态管理端口）"
+    participant Core as "EasyTier Core（受 ACL 保护的 Named Pipe 只读 RPC）"
 
     UI->>Meta: 比对目标 core_sha256 + config_sha256 + 当前用户 SID
     alt 全部匹配且服务已注册
@@ -259,13 +272,13 @@ sequenceDiagram
         Helper->>Meta: 写入最新 deployed.json (管理员可写，普通用户只读)
         Helper->>SCM: 启动服务并退出
     end
-    UI->>Core: easytier-cli --instance-name rela --output json 查询状态
+    UI->>Core: ProgramData/Rela/engine/easytier-cli.exe 经受限 Named Pipe 查询只读状态
 ```
 
 **受保护目录 `%ProgramData%\Rela\` 布局**（彻底摒弃旧版 800 行双目录事务日志与 SCM 描述塞 JSON 的做法）：
 - `engine\`（`SYSTEM` & `Administrators` 写，`Users` 只读执行）：`easytier-core.exe`、`easytier-cli.exe`、`wintun.dll`。
 - `core.toml`（仅 `SYSTEM` & `Administrators` 可读写，普通用户不可读，保护 `local_private_key`）。
-- `core.rpc` 由引擎在成功监听后写入，内容为当前 PID 和管理端口，普通用户只读。引擎退出时 Windows 自动删除该文件。
+- `core.rpc` 由引擎在创建受 ACL 保护的 Named Pipe 后原子写入当前 PID 和管道名，仅 `SYSTEM`、`Administrators` 与已授权用户 SID 可读，且只读 RPC 接口屏蔽 `node.config` 中的私钥并禁止写操作。
 - `deployed.json`（`SYSTEM` & `Administrators` 写，`Users` 只读）：记录 `engine_version`、`engine_sha256`、`config_sha256`（由不含明文泄露风险的规范化 TOML 字节计算 SHA-256）与 `authorized_user_sid`。
 
 **核心服务行为细节**：
@@ -278,7 +291,7 @@ sequenceDiagram
      --disable-restart-on-failure true
      --core-path "C:\ProgramData\Rela\engine\easytier-core.exe"
      --service-work-dir "C:\ProgramData\Rela\engine"
-     --core-args --disable-env-parsing --config-file "C:\ProgramData\Rela\core.toml" --rpc-portal 127.0.0.1:35888+ --rpc-portal-whitelist 127.0.0.1/32 --no-listener
+     --core-args --disable-env-parsing --config-file "C:\ProgramData\Rela\core.toml" --rpc-portal pipe://rela --rpc-portal-whitelist 127.0.0.1/32 --no-listener
    ```
 2. **退出自动断连**：用户在托盘点击“退出 Rela”时，后端在进程退出前同步调用普通权限 `StopService` 停止 `RelaEasyTier`（最长等待 5 秒），若本机服务已停止或未安装则直接退出，全程 0 次 UAC。
 3. **开机自启与启动后自动连接**：
@@ -290,7 +303,7 @@ sequenceDiagram
 
 ### 5.4 CLI RPC 状态解析与健康判定
 
-Windows 后端核对 `core.rpc` 中的 PID、SCM 返回的服务 PID 和 Windows TCP 监听端口的所有者，再向该端口发起查询。`easytier-cli.exe --rpc-portal 127.0.0.1:<实际端口> --instance-name rela --output json` 查询 `node`、`connector` 和 `route`。每次调用的超时为 3 秒，输出上限为 512 KiB，子进程使用 `CREATE_NO_WINDOW`。
+Windows 后端核对 `core.rpc` 中的 PID 与 SCM 返回的服务 PID，经受信任的 `C:\ProgramData\Rela\engine\easytier-cli.exe` 通过受限 Named Pipe（`--instance-name rela --output json`）并行查询 `node`、`connector` 和 `route`。每次调用的超时为 3 秒，输出上限为 512 KiB，子进程使用 `CREATE_NO_WINDOW`。
 
 - **状态真值判定**（严守 `v2.7` protobuf JSON 规则）：
   - `connected = service_running && inst_id_matches && any_connector_connected && ipv4_assigned && os_tun_has_ipv4`
@@ -310,29 +323,32 @@ Windows 后端核对 `core.rpc` 中的 PID、SCM 返回的服务 PID 和 Windows
   - 连接/断开过渡阶段（`Starting` / `Connecting` / `Stopping`）：每 **800 ms** 探测一次并推送。
   - 稳定已连接态：每 **5 s** 探测一次；若关键字段变化立即推送。
   - 已停止态：停止高频轮询，仅响应用户动作或窗口聚焦事件。
-- 通过 Tauri Event **`rela://state-changed`** 将最新 `AppSnapshot`（含 `connection_status`、`sync_status`、`resources`）同时驱动 React UI 与系统托盘图标/菜单，保证主窗口与托盘状态 100% 同步。
+- 通过 Tauri Event **`rela://state-changed`** 将最新 `Snapshot`（含 `connection`、`syncing`、`sync_status`、`manifest_version`、`effective`、`availability`、`probing`、`resources_ready`、`has_credential`、`credential_error`、`update`）同时驱动 React UI 与系统托盘图标/菜单，保证主窗口与托盘状态 100% 同步。
 
 ### 6.2 Tauri Commands 列表
 
 | Command | 入参 | 返回值 / 行为 |
 | --- | --- | --- |
-| `get_app_snapshot` | 无 | `AppSnapshot`（首次加载一次性拉取完整状态、配置视图、资源与版本） |
-| `connect` | 无 | 发起连接（按需一次性 UAC 部署，否则零 UAC 启动） |
-| `disconnect` | 无 | 停止 `RelaEasyTier` 服务断开连接 |
+| `get_app_snapshot` | 无 | `Snapshot`（首次加载一次性拉取完整状态、配置、资源与版本） |
+| `reload_credential` | 无 | 重新读取系统密钥库中的本机凭据（用于解锁密钥库后恢复与延迟自动连接） |
+| `connect` | 无 | 发起连接（按需一次性提权部署，否则免授权启动） |
+| `disconnect` | 无 | 停止网络服务断开连接 |
 | `reconnect` | 无 | 应用最新配置重新连接 |
-| `complete_onboarding` | `{ credential, device_name?, network_override?, peers_override? }` | 引导页一步校验保存并立即触发连接 |
-| `get_settings` | 无 | `SettingsView`（含本机设置、线上默认值对比、是否覆盖、`has_credential`） |
-| `save_settings` | `{ update: SettingsUpdate }` | 校验并原子保存（处理开机自启注册表、凭据更新/清除及网络名绑定校验） |
-| `restore_default_peers` | 无 | 清除 `peers_override` / `network_override`，恢复跟随线上默认线路 |
+| `complete_onboarding` | `{ credential, deviceName?, networkOverride?, peersOverride? }` | 引导页一步校验保存并立即触发连接 |
+| `save_settings` | `{ update: Update }` | 校验并原子保存（处理开机自启、凭据更新/清除及网络名绑定校验） |
+| `restore_default_peers` | 无 | 仅清除 `peers_override`，恢复跟随线上/内置默认节点（保留 `network_override`） |
 | `sync_remote_config` | 无 | 手动触发多源回退拉取最新 `resources.json` |
-| `probe_resources` | 无 | 手动触发实验室资源 TCP 端口并发探测 |
-| `open_resource` | `{ id: String }` | 仅接受清单 ID，校验已连接后通过参数数组安全打开 |
-| `run_diagnostics` | 无 | 执行 5 项真实链路检查并返回 `DiagnosticReport` |
-| `export_diagnostics` | 无 | 导出脱敏 JSON 报告到日志目录并返回保存路径 |
+| `probe_resources` | 无 | 手动触发（或合并正在进行的）实验室资源可取消并发 TCP 端口探测 |
+| `open_resource` | `{ id: String }` | 仅接受清单 ID；`ssh` 离线也可复制格式化连接说明，`web`/`nas` 校验已连接后通过系统安全接口打开 |
+| `paste_credential` | 无 | 从系统剪贴板读取并校验 32 字节 Base64 凭据（忽略首尾空白与 UTF-8 BOM） |
+| `copy_text` | `{ text: String }` | 将受长度限制（≤ 32 KiB）的文本写入系统剪贴板 |
+| `run_diagnostics` | 无 | 执行 5 项真实链路检查并返回 `DiagnosticReport`（每项含 `title`、`status`、`detail`、`level`） |
+| `copy_diagnostics` | `{ generatedAt? }` | 复制指定时间戳对应诊断报告的脱敏摘要到系统剪贴板 |
+| `export_diagnostics` | `{ generatedAt? }` | 导出脱敏 JSON 报告到日志目录并返回保存路径 |
 | `check_update` | 无 | 通过 GitHub Releases API（带镜像回退）检查新版本 |
 | `ignore_update` | `{ version: String }` | 持久化忽略指定版本提醒 |
 | `open_release_page` | `{ version: String }` | 在系统浏览器打开固定仓库对应版本的 Release 页 |
-| `uninstall_service` | 无 | 触发一次 UAC 停止并彻底卸载 `RelaEasyTier` 服务、引擎目录及自启项 |
+| `uninstall_service` | 无 | 触发一次授权停止并彻底卸载系统网络服务、特权目录及自启项 |
 
 ### 6.3 统一错误模型
 
@@ -342,11 +358,11 @@ Windows 后端核对 `core.rpc` 中的 PID、SCM 返回的服务 PID 和 Windows
 
 ## 7. 安全与隐私边界
 
-1. **前端零高危权限**：Tauri Capability 仅开放应用自定义业务命令与剪贴板写入（用于复制 IP / 地址 / 诊断摘要），严禁开放任意 shell、任意文件系统读写或任意 URL 打开权限；CSP 禁止加载任何远程脚本或框架。
+1. **前端零高危权限**：Tauri Capability（`src-tauri/capabilities/main.json`）仅开放 `core:event:allow-listen` 与 `core:event:allow-unlisten`，所有业务命令（含剪贴板读写与资源打开）均由 Rust 后端白名单校验执行；严禁开放任意 shell、任意文件系统读写或任意 URL 打开权限；CSP 禁止加载任何远程脚本或内联样式。
 2. **凭据零泄漏防线**：
-   - `credential_secret` 在内存中封装为不实现 `Debug` 的新类型，绝不写入普通日志、错误文案、命令行参数或诊断导出文件。
-   - 用户目录仅以当前用户 DPAPI 加密形式存盘；服务目录 `core.toml` 严格设置 Windows ACL 仅允许 `SYSTEM` 与 `Administrators` 访问。
+   - `credential_secret` 在内存中封装为不实现 `Debug` 的 `ZeroizeOnDrop` 新类型（设置更新与引导输入的明文也在释放时清零），绝不写入普通日志、错误文案、命令行参数或诊断导出文件。
+   - 用户目录仅以当前用户 DPAPI / 系统密钥库 AES-256-GCM 密文存盘；服务目录 `core.toml` 严格设置 ACL 仅允许特权账户访问。
 3. **本机服务隔离**：
-   - 启停或移除 `RelaEasyTier` 前，校验服务名、程序路径、配置路径和完整参数。升级兼容 `%ProgramData%\Rela\engine-v2\easytier-core.exe` 和 `engine\easytier-core.exe` 的旧版固定端口注册，用户点击连接并授权后迁移。
-   - `127.0.0.1:35888+` 是 Rela 随包引擎支持的写法。每次启动时，引擎从 `35888` 开始实际绑定，遇到端口占用或系统保留就递增，直到成功监听。服务始终使用 `--rpc-portal-whitelist 127.0.0.1/32` 与 `--no-listener`。
+   - 启停或移除 `RelaEasyTier` 前，校验服务名、程序路径、配置路径和完整参数。升级兼容旧版固定端口、`127.0.0.1:35888+` 与 `engine-v2` 注册，用户点击连接并授权后迁移至 `pipe://rela`。
+   - `pipe://rela` 由 Rela 随包 Windows 引擎在受限 Named Pipe（仅 `SYSTEM`、`Administrators` 与已授权用户 SID 可连接，且禁用远端客户端）上提供只读 RPC 并隐藏 `node.config`，彻底避免本机其他用户读取私钥或调用写接口；同时保留 `127.0.0.1:35888+`（带 `SO_EXCLUSIVEADDRUSE` 检测）用于回环测试兼容。服务始终使用 `--rpc-portal-whitelist 127.0.0.1/32` 与 `--no-listener`。
 4. **单实例保护**：接入 `tauri-plugin-single-instance`，防止用户重复打开多个 Rela 窗口互相争抢状态与服务控制；二次点击快捷方式时自动唤醒已有主窗口。

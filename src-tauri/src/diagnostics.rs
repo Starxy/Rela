@@ -6,12 +6,12 @@ use crate::{
         reachability,
     },
     protocol::{AppError, Result, STORAGE},
-    resources,
-    state::Backend,
+    resources::{self, ProbeResult},
+    state::{Backend, publish},
 };
 use chrono::Utc;
 use serde::Serialize;
-use std::{net::Ipv4Addr, path::Path};
+use std::{collections::BTreeMap, net::Ipv4Addr, path::Path};
 use tauri::{AppHandle, Manager};
 
 #[derive(Clone, Serialize)]
@@ -19,13 +19,20 @@ pub struct Check {
     pub title: &'static str,
     pub status: &'static str,
     pub detail: String,
+    pub level: &'static str,
 }
 impl Check {
-    fn new(title: &'static str, status: &'static str, detail: impl Into<String>) -> Self {
+    fn new(
+        title: &'static str,
+        status: &'static str,
+        level: &'static str,
+        detail: impl Into<String>,
+    ) -> Self {
         Self {
             title,
             status,
             detail: detail.into(),
+            level,
         }
     }
 }
@@ -50,6 +57,29 @@ impl Report {
         )
     }
 }
+#[derive(Clone, Copy)]
+pub struct ProbeSummary {
+    pub reachable: usize,
+    pub timed_out: usize,
+    pub unreachable: usize,
+}
+impl ProbeSummary {
+    fn from_results(results: &BTreeMap<String, ProbeResult>) -> Self {
+        let mut summary = Self {
+            reachable: 0,
+            timed_out: 0,
+            unreachable: 0,
+        };
+        for result in results.values() {
+            match result {
+                ProbeResult::Reachable { .. } => summary.reachable += 1,
+                ProbeResult::TimedOut => summary.timed_out += 1,
+                ProbeResult::Unreachable => summary.unreachable += 1,
+            }
+        }
+        summary
+    }
+}
 fn service_check(integrity: bool, o: Option<&Observation>) -> Check {
     let engine = if integrity {
         "网络引擎组件校验通过"
@@ -57,6 +87,7 @@ fn service_check(integrity: bool, o: Option<&Observation>) -> Check {
         "组件校验失败"
     };
     let service = match o.map(|v| v.service) {
+        None if !integrity => "已跳过服务与接口查询",
         None => "无法核验同名服务",
         Some(ServiceState::NotInstalled) => "服务尚未安装",
         Some(ServiceState::Stopped) => "服务已停止",
@@ -69,16 +100,17 @@ fn service_check(integrity: bool, o: Option<&Observation>) -> Check {
         Some(v) if v.rpc => "RPC 实例不匹配",
         _ => "RPC 未就绪",
     };
-    let status = if integrity && o.is_some_and(|v| v.matches) {
-        "正常"
+    let (status, level) = if integrity && o.is_some_and(|v| v.matches) {
+        ("正常", "ok")
     } else if !integrity || o.is_none_or(|v| v.service == ServiceState::Running) {
-        "异常"
+        ("异常", "attention")
     } else {
-        "未连接"
+        ("未连接", "muted")
     };
     Check::new(
         "网络引擎与服务",
         status,
+        level,
         format!("{engine}，{service}，{rpc}。"),
     )
 }
@@ -88,6 +120,7 @@ fn adapter_check(own: Option<&Observation>) -> Check {
     Check::new(
         "虚拟网卡与地址",
         if tun { "正常" } else { "未就绪" },
+        if tun { "ok" } else { "muted" },
         match ip {
             Some(ip) if tun => format!("虚拟网卡已绑定 {ip}。"),
             Some(ip) => format!("引擎已分配 {ip}，网卡尚未绑定。"),
@@ -120,6 +153,7 @@ fn connector_check(
     Check::new(
         "节点连接与凭据",
         if count > 0 { "正常" } else { "未连接" },
+        if count > 0 { "ok" } else { "muted" },
         detail,
     )
 }
@@ -142,11 +176,63 @@ fn route_check(own: Option<&Observation>, gateway: Option<Ipv4Addr>) -> Check {
         } else {
             "待检测"
         },
+        if latency.is_some() { "ok" } else { "muted" },
         format!("{route}，探测目标 {target}，{rtt}。"),
     )
 }
+fn resource_check(total: usize, probes: Option<ProbeSummary>) -> Check {
+    let (status, level, detail) = match (total, probes) {
+        (0, _) => ("无资源", "muted", "当前网络没有资源条目。".into()),
+        (_, None) => (
+            "未检测",
+            "muted",
+            format!("共 {total} 项，连接当前网络后检测。"),
+        ),
+        (_, Some(p)) if p.reachable == total => (
+            "正常",
+            "ok",
+            format!("{} / {total} 项资源端口可达。", p.reachable),
+        ),
+        (_, Some(p)) => {
+            let suffix = match (p.timed_out, p.unreachable) {
+                (0, 0) => String::new(),
+                (t, 0) => format!("（{t} 项超时）"),
+                (0, u) => format!("（{u} 项不可达）"),
+                (t, u) => format!("（{t} 项超时，{u} 项不可达）"),
+            };
+            (
+                "部分或全部不可达",
+                "attention",
+                format!("{} / {total} 项资源端口可达{suffix}。", p.reachable),
+            )
+        }
+    };
+    Check::new("实验室资源探测", status, level, detail)
+}
 // Only these typed observations can enter a report. The store, source URLs, resource
 // descriptions, CLI output, and original node.config are never serialized.
+pub fn report_with_probes(
+    integrity: bool,
+    o: Option<&Observation>,
+    gateway: Option<Ipv4Addr>,
+    tcp: Option<bool>,
+    error: Option<&AppError>,
+    total: usize,
+    probes: Option<ProbeSummary>,
+) -> Report {
+    let own = o.filter(|v| v.matches);
+    Report {
+        generated_at: Utc::now().to_rfc3339(),
+        version: env!("CARGO_PKG_VERSION"),
+        checks: vec![
+            service_check(integrity, o),
+            adapter_check(own),
+            connector_check(own, tcp, error),
+            route_check(own, gateway),
+            resource_check(total, probes),
+        ],
+    }
+}
 pub fn report(
     integrity: bool,
     o: Option<&Observation>,
@@ -156,30 +242,12 @@ pub fn report(
     total: usize,
     reachable: Option<usize>,
 ) -> Report {
-    let own = o.filter(|v| v.matches);
-    let (label, detail) = match (total, reachable) {
-        (0, _) => ("无资源", "当前网络没有资源条目。".into()),
-        (_, None) => ("未检测", format!("共 {total} 项，连接当前网络后检测。")),
-        (_, Some(online)) => (
-            if online == total {
-                "正常"
-            } else {
-                "部分或全部不可达"
-            },
-            format!("{online} / {total} 项资源端口可达。"),
-        ),
-    };
-    Report {
-        generated_at: Utc::now().to_rfc3339(),
-        version: env!("CARGO_PKG_VERSION"),
-        checks: vec![
-            service_check(integrity, o),
-            adapter_check(own),
-            connector_check(own, tcp, error),
-            route_check(own, gateway),
-            Check::new("实验室资源探测", label, detail),
-        ],
-    }
+    let probes = reachable.map(|online| ProbeSummary {
+        reachable: online,
+        timed_out: 0,
+        unreachable: 0,
+    });
+    report_with_probes(integrity, o, gateway, tcp, error, total, probes)
 }
 pub fn inspect(app: &AppHandle) -> Report {
     let state = app.state::<Backend>();
@@ -204,7 +272,11 @@ pub fn inspect(app: &AppHandle) -> Report {
     let integrity = assets::bundle()
         .and_then(|path| assets::verify(&path))
         .is_ok();
-    let observation = observe::read(state.store.platform.as_ref(), gateway).ok();
+    let observation = if integrity {
+        observe::read(state.store.platform.as_ref(), gateway).ok()
+    } else {
+        None
+    };
     let own = observation.as_ref().filter(|v| v.matches);
     let tcp = if own.is_none_or(|v| v.connected_peers == 0) {
         tauri::async_runtime::block_on(reachability::tcp(&peers))
@@ -212,28 +284,43 @@ pub fn inspect(app: &AppHandle) -> Report {
         None
     };
     let total = items.len();
-    let reachable =
-        (ready && own.is_some_and(|v| v.connection.stage == Stage::Connected)).then(|| {
-            tauri::async_runtime::block_on(resources::probe(items))
-                .values()
-                .filter(|v| **v)
-                .count()
-        });
+    let probes = (ready && own.is_some_and(|v| v.connection.stage == Stage::Connected))
+        .then(|| tauri::async_runtime::block_on(resources::probe(items)));
     let mut d = state.lock();
-    let result = report(
+    let matched = d.probe_epoch == epoch && d.snapshot.resources_ready;
+    let summary = if matched && let Some(results) = probes {
+        let summary = ProbeSummary::from_results(&results);
+        d.snapshot.availability = results;
+        if let Some(active) = d.probe_task.take() {
+            active.abort.abort();
+        }
+        d.snapshot.probing = false;
+        publish(app, &mut d);
+        Some(summary)
+    } else {
+        None
+    };
+    let total_now = if matched {
+        total
+    } else {
+        d.snapshot.effective.resources.len()
+    };
+    let result = report_with_probes(
         integrity,
         observation.as_ref(),
         gateway,
         tcp,
         error.as_ref(),
-        total,
-        reachable.filter(|_| d.probe_epoch == epoch && d.snapshot.resources_ready),
+        total_now,
+        summary,
     );
     d.last_report = Some(result.clone());
     result
 }
 pub fn export(to: &Path, report: &Report) -> Result<String> {
-    let file = to.join(format!("diagnostics-{}.json", uuid::Uuid::new_v4()));
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
+    let file = to.join(format!("diagnostics-{stamp}-{suffix}.json"));
     crate::config::store::atomic(
         &file,
         &serde_json::to_vec_pretty(report).map_err(|_| STORAGE)?,

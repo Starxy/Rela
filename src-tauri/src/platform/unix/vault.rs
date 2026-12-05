@@ -29,16 +29,20 @@ fn key(create: bool) -> Result<LessSafeKey> {
         .open(dir.join("keyring.lock"))
         .map_err(|_| STORAGE)?;
     lock.lock().map_err(|_| STORAGE)?;
-    let bytes = match entry.get_secret() {
-        Ok(bytes) => Zeroizing::new(bytes),
-        Err(Error::NoEntry) if create => {
-            let mut bytes = Zeroizing::new(vec![0; 32]);
-            SystemRandom::new().fill(&mut bytes).map_err(|_| VAULT)?;
-            entry.set_secret(&bytes).map_err(|_| VAULT)?;
-            bytes
-        }
-        Err(Error::NoEntry) => return Err(UNREADABLE),
+    let existing = match entry.get_secret() {
+        Ok(bytes) => Some(Zeroizing::new(bytes)),
+        Err(Error::NoEntry) => None,
         Err(_) => return Err(VAULT),
+    };
+    let bytes = match existing {
+        Some(bytes) if bytes.len() == 32 => bytes,
+        _ if create => {
+            let mut fresh = Zeroizing::new(vec![0; 32]);
+            SystemRandom::new().fill(&mut fresh).map_err(|_| VAULT)?;
+            entry.set_secret(&fresh).map_err(|_| VAULT)?;
+            fresh
+        }
+        _ => return Err(UNREADABLE),
     };
     Ok(LessSafeKey::new(
         UnboundKey::new(&AES_256_GCM, &bytes).map_err(|_| VAULT)?,

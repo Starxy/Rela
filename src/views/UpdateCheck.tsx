@@ -2,13 +2,15 @@ import { useState } from 'react'
 import type { Release } from '../types/protocol'
 import { api } from '../services/actions'
 import type { Run } from './shared'
-export function UpdateCheck({ run }: { run: Run }) {
+export function UpdateCheck({ run, update = null }: { run: Run; update?: Release | null }) {
   const [checking, setChecking] = useState(false)
-  const [release, setRelease] = useState<Release | null>()
+  const [checked, setChecked] = useState<Release | null>()
+  const release = checked !== undefined ? checked : update
   const check = () => {
+    if (checking) return
     setChecking(true)
-    setRelease(undefined)
-    void run(async () => setRelease(await api.checkUpdate())).finally(() => setChecking(false))
+    setChecked(undefined)
+    void run(async () => setChecked(await api.checkUpdate())).finally(() => setChecking(false))
   }
   return (
     <div className="update-check">
@@ -20,7 +22,7 @@ export function UpdateCheck({ run }: { run: Run }) {
           下载 {release.version}
         </button>
       )}
-      {release === null && <small role="status">暂无更高版本</small>}
+      {checked === null && <small role="status">暂无更高版本</small>}
     </div>
   )
 }

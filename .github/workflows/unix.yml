@@ -72,7 +72,9 @@ jobs:
         run: sh scripts/test-installed-unix.sh
       - name: Checksum the installer
         working-directory: artifacts
-        run: shasum -a 256 * > SHA256SUMS.txt
+        run: |
+          rm -f SHA256SUMS.txt
+          find . -maxdepth 1 -type f \( -name '*.deb' -o -name '*.pkg' \) -exec shasum -a 256 {} + | sed 's|  \./|  |' > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Rela-${{ runner.os }}-${{ runner.arch }}

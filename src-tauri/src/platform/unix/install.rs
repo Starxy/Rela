@@ -30,23 +30,40 @@ fn owner() -> Result<u32> {
     let id = fs::read_to_string(root_dir()?.join("owner")).map_err(|_| SERVICE)?;
     parse_uid(&OsString::from(id))
 }
-fn registered() -> Result<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnitState {
+    Absent,
+    Current,
+    Outdated,
+}
+
+fn registered() -> Result<UnitState> {
     let path = Path::new(os::UNIT_PATH);
     match fs::symlink_metadata(path) {
         Ok(m) => {
-            if !m.is_file()
-                || m.uid() != 0
-                || m.mode() & 0o022 != 0
-                || fs::read(path).map_err(|_| STORAGE)? != os::UNIT.as_bytes()
-            {
+            if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 || m.len() > 8192 {
                 return Err(CONFLICT);
             }
-            Ok(true)
+            let bytes = fs::read(path).map_err(|_| STORAGE)?;
+            if bytes == os::UNIT.as_bytes() {
+                Ok(UnitState::Current)
+            } else if os::is_rela_unit(&bytes) {
+                Ok(UnitState::Outdated)
+            } else {
+                Err(CONFLICT)
+            }
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(UnitState::Absent),
         Err(_) => Err(STORAGE),
     }
 }
+
+fn write_unit() -> Result<()> {
+    let unit = Path::new(os::UNIT_PATH);
+    atomic(unit, os::UNIT.as_bytes())?;
+    fs::set_permissions(unit, fs::Permissions::from_mode(0o644)).map_err(|_| STORAGE)
+}
+
 fn maintain(mode: &str, user: Option<u32>) -> Result<()> {
     let lock = fs::File::options()
         .read(true)
@@ -58,7 +75,8 @@ fn maintain(mode: &str, user: Option<u32>) -> Result<()> {
         .open("/var/run/com.starxy.rela.network.lock")
         .map_err(|_| STORAGE)?;
     lock.lock().map_err(|_| SERVICE)?;
-    let registered = registered()?;
+    let unit_state = registered()?;
+    let registered = unit_state != UnitState::Absent;
     if !registered
         && mode != "--network-install"
         && !Path::new(os::ROOT).try_exists().map_err(|_| STORAGE)?
@@ -83,17 +101,17 @@ fn maintain(mode: &str, user: Option<u32>) -> Result<()> {
                 return Err(CONFLICT);
             }
             atomic(&root.join("owner"), id.to_string().as_bytes())?;
-            if !registered {
-                let unit = Path::new(os::UNIT_PATH);
-                atomic(unit, os::UNIT.as_bytes())?;
-                fs::set_permissions(unit, fs::Permissions::from_mode(0o644))
-                    .map_err(|_| STORAGE)?;
+            if unit_state != UnitState::Current {
+                write_unit()?;
             }
             os::activate()
         }
         "--network-refresh" => {
             if registered {
                 root_dir()?;
+                if unit_state == UnitState::Outdated {
+                    write_unit()?;
+                }
                 os::activate()?;
             }
             Ok(())
@@ -108,14 +126,14 @@ fn maintain(mode: &str, user: Option<u32>) -> Result<()> {
                 os::reload()?;
             }
             if root.try_exists().map_err(|_| STORAGE)? {
-                for name in [
-                    "control.sock",
-                    "engine.sock",
-                    "core.toml",
-                    "deployed.json",
-                    "owner",
-                ] {
-                    remove_file(&root.join(name))?;
+                let root = root_dir()?;
+                for entry in fs::read_dir(root).map_err(|_| STORAGE)? {
+                    let path = entry.map_err(|_| STORAGE)?.path();
+                    let meta = fs::symlink_metadata(&path).map_err(|_| STORAGE)?;
+                    if meta.is_dir() {
+                        return Err(STORAGE);
+                    }
+                    remove_file(&path)?;
                 }
                 fs::remove_dir(root).map_err(|_| STORAGE)?;
             }

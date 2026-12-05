@@ -19,7 +19,7 @@ use zeroize::{ZeroizeOnDrop, Zeroizing};
 pub struct Secret(String);
 impl Secret {
     pub fn parse(input: &str) -> Result<Self> {
-        let key = input.trim();
+        let key = input.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
         if key.len() != 44
             || STANDARD
                 .decode(key)
@@ -68,18 +68,36 @@ fn read(path: &Path, limit: usize) -> Result<Option<Vec<u8>>> {
         Err(_) => Err(STORAGE),
     }
 }
+fn backup_corrupt(path: &Path) {
+    let backup = path.with_extension("json.bak");
+    if fs::rename(path, &backup).is_err() {
+        let _ = fs::copy(path, &backup);
+        let _ = fs::remove_file(path);
+    }
+}
 pub struct Store {
     pub directory: PathBuf,
     pub platform: Arc<dyn PlatformOps>,
 }
 impl Store {
     pub fn settings(&self) -> Result<Settings> {
-        let Some(bytes) = read(&self.directory.join("settings.json"), 65536)? else {
-            return Ok(Settings::default());
+        let path = self.directory.join("settings.json");
+        let bytes = match read(&path, 65536) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Ok(Settings::default()),
+            Err(INVALID) => {
+                backup_corrupt(&path);
+                return Ok(Settings::default());
+            }
+            Err(e) => return Err(e),
         };
-        let s: Settings = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-        s.validate()?;
-        Ok(s)
+        match serde_json::from_slice::<Settings>(&bytes) {
+            Ok(s) if s.validate().is_ok() => Ok(s),
+            _ => {
+                backup_corrupt(&path);
+                Ok(Settings::default())
+            }
+        }
     }
     pub fn cache(&self) -> Option<Cache> {
         let bytes = read(
@@ -89,7 +107,7 @@ impl Store {
         .ok()??;
         let cache: Cache = serde_json::from_slice(&bytes).ok()?;
         cache.manifest.validate().ok()?;
-        Some(cache)
+        (!cache.is_retired_placeholder() && !cache.is_stale_mirror()).then_some(cache)
     }
     pub fn write_settings(&self, settings: &Settings) -> Result<()> {
         settings.validate()?;
@@ -123,13 +141,28 @@ impl Store {
         replacement: Option<Secret>,
         clear: bool,
     ) -> Result<()> {
+        self.save_with_network_change(settings, network, true, replacement, clear)
+    }
+    pub fn save_with_network_change(
+        &self,
+        settings: &Settings,
+        network: &str,
+        network_changed: bool,
+        replacement: Option<Secret>,
+        clear: bool,
+    ) -> Result<()> {
         settings.validate()?;
         let path = self.directory.join("credential.bin");
         if clear && replacement.is_some() {
             return Err(INVALID);
         }
-        let old = read(&path, 65536)?;
         let changed = clear || replacement.is_some();
+        // Best-effort snapshot for rollback; oversized/corrupt files must still be clearable/replaceable.
+        let old = if changed {
+            read(&path, 65536).ok().flatten()
+        } else {
+            None
+        };
         if let Some(key) = replacement {
             let bytes = Zeroizing::new(
                 serde_json::to_vec(&Credential {
@@ -140,21 +173,24 @@ impl Store {
             );
             atomic(&path, &self.platform.protect(&bytes)?)?;
         } else if clear {
-            if old.is_some() {
-                fs::remove_file(&path).map_err(|_| STORAGE)?;
+            match fs::remove_file(&path) {
+                Ok(()) => (),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                Err(_) => return Err(STORAGE),
             }
-        } else if self
-            .credential()?
-            .is_some_and(|c| c.network_name != network)
+        } else if network_changed
+            && self
+                .credential()?
+                .is_some_and(|c| c.network_name != network)
         {
             return Err(NETWORK_KEY);
         }
         let result = self.write_settings(settings);
         if result.is_err() && changed {
             if let Some(bytes) = old {
-                atomic(&path, &bytes)?
+                let _ = atomic(&path, &bytes);
             } else if path.exists() {
-                fs::remove_file(&path).map_err(|_| STORAGE)?
+                let _ = fs::remove_file(&path);
             }
         }
         result

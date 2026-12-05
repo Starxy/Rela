@@ -20,6 +20,7 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
@@ -45,7 +46,7 @@ fn socket() -> PathBuf {
 }
 
 fn limit(stream: &UnixStream) -> Result<()> {
-    let timeout = Some(Duration::from_secs(5));
+    let timeout = Some(Duration::from_secs(10));
     stream
         .set_read_timeout(timeout)
         .and_then(|()| stream.set_write_timeout(timeout))
@@ -95,6 +96,11 @@ struct Engine {
     owner: u32,
     child: Option<Child>,
 }
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
 impl Engine {
     fn metadata(&self) -> Result<Option<Deployment>> {
         match fs::read(self.root.join("deployed.json")) {
@@ -141,7 +147,7 @@ impl Engine {
                     readings = Some(process::readings(
                         Path::new(os::ENGINE_DIR),
                         PORTAL,
-                        Some(&socket),
+                        process::Transport::UnixSocket(&socket),
                     ));
                 }
             }
@@ -210,7 +216,26 @@ impl Engine {
     }
 }
 
+static STOP: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_stop(_: libc::c_int) {
+    STOP.store(true, Ordering::SeqCst);
+}
+
+fn install_signal_handlers() {
+    STOP.store(false, Ordering::SeqCst);
+    let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+    action.sa_sigaction = handle_stop as *const () as libc::sighandler_t;
+    action.sa_flags = 0;
+    unsafe {
+        libc::sigemptyset(&mut action.sa_mask);
+        libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut());
+        libc::sigaction(libc::SIGINT, &action, std::ptr::null_mut());
+    }
+}
+
 pub(super) fn serve(owner: u32) -> Result<()> {
+    install_signal_handlers();
     let path = socket();
     super::install::remove_file(&path)?;
     // Bind privately, then grant this desktop user access. Check peer credentials on
@@ -226,9 +251,9 @@ pub(super) fn serve(owner: u32) -> Result<()> {
         owner,
         child: None,
     };
-    for stream in listener.incoming() {
-        let mut stream = match stream {
-            Ok(s) => s,
+    while !STOP.load(Ordering::SeqCst) {
+        let mut stream = match listener.accept() {
+            Ok((s, _)) => s,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => return Err(SERVICE),
         };
@@ -243,5 +268,7 @@ pub(super) fn serve(owner: u32) -> Result<()> {
         let _ = serde_json::to_writer(&mut stream, &result.map_err(|_| ()));
         let _ = stream.flush();
     }
+    let _ = engine.stop();
+    let _ = super::install::remove_file(&path);
     Ok(())
 }

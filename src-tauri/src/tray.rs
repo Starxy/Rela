@@ -44,10 +44,15 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             "toggle" => {
                 let s = app.state::<Backend>().lock().snapshot.clone();
                 if s.has_credential {
+                    if s.connection.stage == Stage::Stopping {
+                        return;
+                    }
                     let a = if s.connection.stage == Stage::Connected
                         || s.connection.stage.transitioning()
                     {
                         Action::Disconnect
+                    } else if s.connection.stage == Stage::Failed {
+                        Action::Reconnect
                     } else {
                         Action::Connect
                     };

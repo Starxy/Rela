@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { DiagnosticReport, Release, Settings, Snapshot } from '../types/protocol'
+import type { DiagnosticReport, Release, Settings } from '../types/protocol'
 export const api = {
   diagnose: () => invoke<DiagnosticReport>('run_diagnostics'),
   copyReport: (generatedAt: string) => invoke<void>('copy_diagnostics', { generatedAt }),
@@ -25,5 +25,5 @@ export const api = {
   paste: () => invoke<string>('paste_credential'),
   copy: (text: string) => invoke<void>('copy_text', { text }),
   uninstall: () => invoke<void>('uninstall_service'),
-  getSettings: () => invoke<Snapshot>('get_settings'),
+  reloadCredential: () => invoke<void>('reload_credential'),
 }

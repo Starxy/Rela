@@ -7,7 +7,12 @@ use crate::{
     protocol::{AppError, INVALID, Result},
     state::{Backend, publish},
 };
-use std::{collections::BTreeMap, time::Duration};
+use serde::Serialize;
+use std::{
+    collections::BTreeMap,
+    io::ErrorKind,
+    time::{Duration, Instant},
+};
 use tauri::{AppHandle, Manager};
 use tokio::{net::TcpStream, task::JoinSet, time::timeout};
 pub const OFFLINE: AppError = AppError::new("not_connected", "请先连接实验室网络。");
@@ -21,7 +26,9 @@ pub fn target(r: &Resource) -> Result<(String, u16)> {
             let u = validate::web(&r.address).ok_or(INVALID)?;
             Ok((
                 u.host_str().ok_or(INVALID)?.trim_matches(['[', ']']).into(),
-                u.port_or_known_default().ok_or(INVALID)?,
+                r.port
+                    .or_else(|| u.port_or_known_default())
+                    .ok_or(INVALID)?,
             ))
         }
         Kind::Nas => Ok((
@@ -30,7 +37,46 @@ pub fn target(r: &Resource) -> Result<(String, u16)> {
         )),
     }
 }
-pub async fn probe(items: Vec<Resource>) -> BTreeMap<String, bool> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum ProbeResult {
+    Reachable { elapsed_ms: u64 },
+    TimedOut,
+    Unreachable,
+}
+
+pub(crate) struct ActiveProbe {
+    pub abort: tokio::task::AbortHandle,
+    pub done: tokio::sync::watch::Receiver<bool>,
+}
+struct ProbeDone(tokio::sync::watch::Sender<bool>);
+impl Drop for ProbeDone {
+    fn drop(&mut self) {
+        let _ = self.0.send(true);
+    }
+}
+
+async fn probe_port(resource: &Resource) -> ProbeResult {
+    let Ok((host, port)) = target(resource) else {
+        return ProbeResult::Unreachable;
+    };
+    let start = Instant::now();
+    match timeout(
+        Duration::from_millis(1200),
+        TcpStream::connect((host.as_str(), port)),
+    )
+    .await
+    {
+        Ok(Ok(_)) => ProbeResult::Reachable {
+            elapsed_ms: start.elapsed().as_millis() as u64,
+        },
+        Err(_) => ProbeResult::TimedOut,
+        Ok(Err(e)) if e.kind() == ErrorKind::TimedOut => ProbeResult::TimedOut,
+        Ok(Err(_)) => ProbeResult::Unreachable,
+    }
+}
+
+pub async fn probe(items: Vec<Resource>) -> BTreeMap<String, ProbeResult> {
     let mut jobs = JoinSet::new();
     let mut results = BTreeMap::new();
     let mut iter = items.into_iter();
@@ -38,22 +84,13 @@ pub async fn probe(items: Vec<Resource>) -> BTreeMap<String, bool> {
         while jobs.len() < 16 {
             let Some(r) = iter.next() else { break };
             jobs.spawn(async move {
-                let ok = if let Ok((host, port)) = target(&r) {
-                    timeout(
-                        Duration::from_millis(1200),
-                        TcpStream::connect((host.as_str(), port)),
-                    )
-                    .await
-                    .is_ok_and(|r| r.is_ok())
-                } else {
-                    false
-                };
-                (r.id, ok)
+                let result = probe_port(&r).await;
+                (r.id, result)
             });
         }
         match jobs.join_next().await {
-            Some(Ok((id, ok))) => {
-                results.insert(id, ok);
+            Some(Ok((id, result))) => {
+                results.insert(id, result);
             }
             Some(Err(_)) => (),
             None => break,
@@ -61,25 +98,49 @@ pub async fn probe(items: Vec<Resource>) -> BTreeMap<String, bool> {
     }
     results
 }
+pub(crate) fn start(
+    app: &AppHandle,
+    d: &mut crate::state::Data,
+) -> tokio::sync::watch::Receiver<bool> {
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    let epoch = d.probe_epoch;
+    let items = d.snapshot.effective.resources.clone();
+    let handle = app.clone();
+    d.snapshot.probing = true;
+    let task = tauri::async_runtime::spawn(async move {
+        let _done = ProbeDone(tx);
+        let results = probe(items).await;
+        let state = handle.state::<Backend>();
+        let mut d = state.lock();
+        if d.probe_epoch == epoch && d.snapshot.resources_ready {
+            d.snapshot.availability = results;
+            d.snapshot.probing = false;
+            d.probe_task = None;
+            publish(&handle, &mut d);
+        }
+    });
+    d.probe_task = Some(ActiveProbe {
+        abort: task.inner().abort_handle(),
+        done: rx.clone(),
+    });
+    rx
+}
 pub async fn refresh(app: &AppHandle) -> Result<()> {
     let state = app.state::<Backend>();
-    let _guard = state.probe_lock.lock().await;
-    let (key, items) = {
+    let mut rx = {
         let mut d = state.lock();
         if !d.snapshot.resources_ready {
             return Err(OFFLINE);
         }
-        d.snapshot.probing = true;
-        publish(app, &mut d);
-        (d.probe_epoch, d.snapshot.effective.resources.clone())
+        if let Some(active) = d.probe_task.as_ref() {
+            active.done.clone()
+        } else {
+            let rx = start(app, &mut d);
+            publish(app, &mut d);
+            rx
+        }
     };
-    let results = probe(items).await;
-    let mut d = state.lock();
-    if d.probe_epoch == key && d.snapshot.resources_ready {
-        d.snapshot.availability = results;
-    }
-    d.snapshot.probing = false;
-    publish(app, &mut d);
+    let _ = rx.wait_for(|&done| done).await;
     Ok(())
 }
 pub fn open(app: &AppHandle, id: &str) -> Result<()> {
@@ -98,7 +159,7 @@ pub fn open(app: &AppHandle, id: &str) -> Result<()> {
     activate(&r, connected, state.store.platform.as_ref())
 }
 
-fn activate(r: &Resource, connected: bool, platform: &dyn PlatformOps) -> Result<()> {
+pub fn activate(r: &Resource, connected: bool, platform: &dyn PlatformOps) -> Result<()> {
     if r.kind == Kind::Ssh {
         let (host, port) = target(r)?;
         let mut lines = vec![format!("{} · SSH", r.name)];
@@ -115,6 +176,15 @@ fn activate(r: &Resource, connected: bool, platform: &dyn PlatformOps) -> Result
     }
     if !connected {
         return Err(OFFLINE);
+    }
+    if r.kind == Kind::Web
+        && let Some(port) = r.port
+        && let Some(mut url) = validate::web(&r.address)
+        && url.set_port(Some(port)).is_ok()
+    {
+        let mut adjusted = r.clone();
+        adjusted.address = url.into();
+        return platform.open_resource(&adjusted);
     }
     platform.open_resource(r)
 }

@@ -11,9 +11,9 @@ import { Page, useActions } from './views/shared'
 import { api } from './services/actions'
 import logo from '../assets/rela.svg'
 export function App() {
-  const { data, error } = useRelaState()
+  const { data, error, retry } = useRelaState()
   const [view, go] = useState<View>('home')
-  const { run, notice, setNotice } = useActions()
+  const { run, notice, notify, clearNotice } = useActions()
   const returnPage = useRef<string | null>(null)
   const open = (page: View, origin: string = page) => {
     returnPage.current = origin
@@ -35,33 +35,46 @@ export function App() {
   useEffect(() => {
     let mounted = true
     const event = listen<'resources' | 'home'>('rela://navigate', (e) => {
-      if (mounted) go(e.payload)
+      if (!mounted) return
+      returnPage.current = e.payload === 'home' ? null : e.payload
+      go(e.payload)
     })
+    void event.catch(() => {})
     return () => {
       mounted = false
-      void event.then((stop) => stop())
+      void event.then((stop) => stop()).catch(() => {})
     }
   }, [])
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 4000)
+    const timer = setTimeout(clearNotice, notice.error ? 6000 : 4000)
     return () => clearTimeout(timer)
-  }, [notice, setNotice])
+  }, [notice, clearNotice])
   let content
   if (!data)
     content = (
       <div className="loading">
         <img src={logo} width="42" alt="Rela" />
-        <p role="status">{error || '正在读取本机配置…'}</p>
+        <p role={error ? 'alert' : 'status'} className={error ? 'error' : undefined}>
+          {error || '正在读取本机配置…'}
+        </p>
+        {error && (
+          <button type="button" className="secondary" onClick={retry}>
+            重试
+          </button>
+        )}
       </div>
     )
-  else if (!data.has_credential && data.connection.stage !== 'connected')
+  else if (
+    !data.has_credential &&
+    (data.connection.stage === 'idle' || data.connection.stage === 'failed')
+  )
     content = <OnboardingView data={data} run={run} onSaved={() => {
       returnPage.current = null
       go('home')
     }} />
   else if (view === 'resources') content = <ResourcesView data={data} back={back} run={run} />
-  else if (view === 'settings') content = <SettingsView data={data} back={back} run={run} />
+  else if (view === 'settings') content = <SettingsView data={data} back={back} run={run} notify={notify} />
   else if (view === 'diagnostics') content = <DiagnosticsView back={back} run={run} />
   else if (view === 'details')
     content = (
@@ -99,10 +112,14 @@ export function App() {
   return (
     <main>
       {content}
-      {notice && <div className="notice">
-        <span role="status">{notice}</span>
-        <button className="icon-btn" aria-label="关闭提示" onClick={() => setNotice('')}><X size={16} /></button>
-      </div>}
+      {notice && (
+        <div key={notice.id} className={'notice' + (notice.error ? ' notice-error' : '')}>
+          <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span>
+          <button className="icon-btn" aria-label="关闭提示" onClick={clearNotice}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </main>
   )
 }

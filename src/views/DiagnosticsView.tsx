@@ -5,13 +5,13 @@ import { message } from '../services/ipc'
 import type { DiagnosticReport } from '../types/protocol'
 import { Page, type Run } from './shared'
 
-const needsAttention = (status: string) => status === '异常' || status === '部分或全部不可达'
-
 export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
   const [request, setRequest] = useState(0)
   const [report, setReport] = useState<DiagnosticReport>()
   const [error, setError] = useState('')
   const [exported, setExported] = useState<{ at: string; path: string }>()
+  const [copying, setCopying] = useState(false)
+  const [exporting, setExporting] = useState(false)
   useEffect(() => {
     let live = true
     void api
@@ -33,25 +33,43 @@ export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
     setExported(undefined)
     setRequest((v) => v + 1)
   }
-  const attention = report?.checks.filter((check) => needsAttention(check.status)).length ?? 0
+  const attention = report?.checks.filter((check) => check.level === 'attention').length ?? 0
   return (
     <Page
       title="连接诊断"
       back={back}
       action={
         <button className="icon-btn" aria-label="重新检测" title="重新检测" disabled={pending} onClick={refresh}>
-          <RefreshCw />
+          <RefreshCw aria-hidden="true" />
         </button>
       }
       footer={report && <>
         {exported?.at === report.generated_at && <p className="export-path" role="status">已保存到 {exported.path}</p>}
         <div className="buttons">
-          <button className="primary" onClick={() => void run(() => api.copyReport(report.generated_at), '已复制诊断摘要')}>
-            <Copy size={15} /> 复制诊断摘要
+          <button
+            className="primary"
+            disabled={copying}
+            onClick={() => {
+              if (copying) return
+              setCopying(true)
+              void run(() => api.copyReport(report.generated_at), '已复制诊断摘要')
+                .finally(() => setCopying(false))
+            }}
+          >
+            <Copy size={15} aria-hidden="true" /> 复制诊断摘要
           </button>
-          <button className="secondary" onClick={() => void run(async () =>
-            setExported({ at: report.generated_at, path: await api.exportReport(report.generated_at) }))}>
-            <Download size={15} /> 导出诊断文件
+          <button
+            className="secondary"
+            disabled={exporting}
+            onClick={() => {
+              if (exporting) return
+              setExporting(true)
+              void run(async () =>
+                setExported({ at: report.generated_at, path: await api.exportReport(report.generated_at) }))
+                .finally(() => setExporting(false))
+            }}
+          >
+            <Download size={15} aria-hidden="true" /> 导出诊断文件
           </button>
         </div>
       </>}
@@ -72,9 +90,8 @@ export function DiagnosticsView({ back, run }: { back: () => void; run: Run }) {
           </div>
           <ol className="checks">
             {report.checks.map((c) => {
-              const issue = needsAttention(c.status)
-              const Icon = c.status === '正常' ? CircleCheck : issue ? CircleAlert : CircleMinus
-              return <li key={c.title} className={c.status === '正常' ? 'check-ok' : issue ? 'check-issue' : undefined}>
+              const Icon = c.level === 'ok' ? CircleCheck : c.level === 'attention' ? CircleAlert : CircleMinus
+              return <li key={c.title} className={c.level === 'ok' ? 'check-ok' : c.level === 'attention' ? 'check-issue' : undefined}>
                 <Icon size={18} aria-hidden="true" />
                 <div>
                   <div className="check-heading"><strong>{c.title}</strong><span>{c.status}</span></div>

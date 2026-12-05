@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   Activity,
   ChevronRight,
@@ -41,29 +42,36 @@ function controlMode(stage: Stage) {
 }
 
 export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, origin?: string) => void; run: Run }) {
+  const [acting, setActing] = useState(false)
   const c = data.connection
   const mode = controlMode(c.stage)
   const on = mode === 'online'
   const control = controls[mode]
   const resources = data.effective.resources
-  const available = resources.filter((r) => data.availability[r.id] === true).length
-  const measured = data.resources_ready && resources.length > 0 &&
-    resources.every((r) => typeof data.availability[r.id] === 'boolean')
+  const available = resources.filter((r) => data.availability[r.id]?.status === 'reachable').length
+  const probing = data.resources_ready && data.probing && resources.length > 0
+  const measured = data.resources_ready && !data.probing && resources.length > 0 &&
+    resources.every((r) => data.availability[r.id] !== undefined)
   return (
     <section className="home">
       <header className="brand-bar">
         <img src={logo} width="31" height="31" alt="" />
         <b>Rela</b>
         <span className="network" title={data.effective.network + (data.settings.peers_override ? ' · 自定义线路' : '')}>
-          {data.settings.peers_override && <span className="custom-route" aria-label="自定义线路" />}
+          {data.settings.peers_override && (
+            <>
+              <span className="custom-route" aria-hidden="true" />
+              <span className="sr-only">自定义线路，</span>
+            </>
+          )}
           {data.effective.network}
         </span>
         <button className="icon-btn" data-page="settings" aria-label="设置" title="设置" onClick={() => go('settings')}>
-          <SettingsIcon />
+          <SettingsIcon aria-hidden="true" />
         </button>
       </header>
       {data.update && (
-        <aside className="inline-note release-note">
+        <aside className="inline-note release-note" aria-label="版本更新">
           <span>Rela {data.update.version} 已发布</span>
           <button className="text" onClick={() => void run(() => api.release(data.update!.version))}>
             前往下载
@@ -80,7 +88,7 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
             {on && c.virtual_ip ? (
               <button className="copy-ip" title="复制虚拟 IP" aria-label={'复制虚拟 IP ' + c.virtual_ip}
                 onClick={() => void run(() => api.copy(c.virtual_ip!), '已复制虚拟 IP')}>
-                {c.virtual_ip}<Copy size={14} />
+                {c.virtual_ip}<Copy size={14} aria-hidden="true" />
               </button>
             ) : (
               <p role="status">{c.error?.message || phases[c.stage]}</p>
@@ -91,9 +99,18 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
               </button>
             )}
           </div>
-          <button className="power" disabled={c.stage === 'stopping'}
-            onClick={() => void run(control.action)} aria-label={control.label} title={control.label}>
-            {c.stage === 'failed' ? <RotateCcw /> : <Power />}
+          <button
+            className="power"
+            disabled={c.stage === 'stopping' || acting}
+            onClick={() => {
+              if (acting) return
+              setActing(true)
+              void run(control.action).finally(() => setActing(false))
+            }}
+            aria-label={control.label}
+            title={control.label}
+          >
+            {c.stage === 'failed' ? <RotateCcw aria-hidden="true" /> : <Power aria-hidden="true" />}
             <span>{control.button}</span>
           </button>
         </div>
@@ -101,20 +118,37 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
       </section>
       {on && data.pending_changes && (
         <div className="inline-note">
-          配置已更新，重新连接后生效。
-          <button className="text" onClick={() => void run(api.reconnect)}>
-            立即重连
-          </button>
+          {data.has_credential ? (
+            <>
+              配置已更新，重新连接后生效。
+              <button className="text" onClick={() => void run(api.reconnect)}>
+                立即重连
+              </button>
+            </>
+          ) : (
+            <>
+              网络已切换，请断开后配置新凭据。
+              <button className="text" onClick={() => void run(api.disconnect)}>
+                断开连接
+              </button>
+            </>
+          )}
         </div>
       )}
       <button className={'resource-entry' + (data.resources_ready ? ' ready' : '')}
         data-page="resources" onClick={() => go('resources')}>
-        <FolderOpen size={25} />
+        <FolderOpen size={25} aria-hidden="true" />
         <span>
           <strong>实验室资源</strong>
-          <small>{measured ? available + ' / ' + resources.length + ' 可访问' : '共 ' + resources.length + ' 项'}</small>
+          <small>
+            {probing
+              ? '正在检测端口…'
+              : measured
+                ? available + ' / ' + resources.length + ' 可访问'
+                : '共 ' + resources.length + ' 项'}
+          </small>
         </span>
-        <ChevronRight size={20} />
+        <ChevronRight size={20} aria-hidden="true" />
       </button>
       <dl className="metrics">
         <div title={c.target ?? undefined}>
@@ -140,11 +174,11 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
       </dl>
       <footer className="shortcuts">
         <button data-page="diagnostics" onClick={() => go('diagnostics')}>
-          <Activity size={16} />
+          <Activity size={16} aria-hidden="true" />
           连接诊断
         </button>
         <button data-page="details" onClick={() => go('details')}>
-          <Info size={16} />
+          <Info size={16} aria-hidden="true" />
           连接详情
         </button>
       </footer>

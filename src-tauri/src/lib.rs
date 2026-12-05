@@ -67,12 +67,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_snapshot,
+            commands::reload_credential,
             commands::sync_remote_config,
             commands::connect,
             commands::disconnect,
             commands::reconnect,
             commands::complete_onboarding,
-            commands::get_settings,
             commands::save_settings,
             commands::restore_default_peers,
             commands::probe_resources,

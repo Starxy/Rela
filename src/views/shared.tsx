@@ -1,23 +1,34 @@
 import { ArrowLeft, Check, ClipboardPaste } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../services/actions'
 import { message } from '../services/ipc'
 import { validCredential } from '../services/credential'
 
-export type Notify = (text: string) => void
+export interface Notice {
+  id: number
+  text: string
+  error?: boolean
+}
+export type Notify = (text: string, error?: boolean) => void
 export type Run = (job: () => Promise<unknown>, success?: string) => Promise<void>
 export function useActions() {
-  const [notice, setNotice] = useState('')
-  const run: Run = async (job, success) => {
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const seq = useRef(0)
+  const notify: Notify = useCallback((text, error = false) => {
+    seq.current += 1
+    setNotice({ id: seq.current, text, error })
+  }, [])
+  const clearNotice = useCallback(() => setNotice(null), [])
+  const run: Run = useCallback(async (job, success) => {
     try {
       await job()
-      if (success) setNotice(success)
+      if (success) notify(success, false)
     } catch (error) {
-      setNotice(message(error))
+      notify(message(error), true)
     }
-  }
-  return { notice, setNotice, run }
+  }, [notify])
+  return { notice, notify, clearNotice, run }
 }
 export function Page({
   title,
@@ -38,7 +49,7 @@ export function Page({
     <section className="page">
       <header className="page-head">
         <button type="button" className="icon-btn" aria-label="返回" onClick={back}>
-          <ArrowLeft />
+          <ArrowLeft aria-hidden="true" />
         </button>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {action}
@@ -57,12 +68,17 @@ export function CredentialField({
   change: (s: string) => void
   run: Run
 }) {
+  const [pasting, setPasting] = useState(false)
   const invalid = !!value && !validCredential(value)
   return (
     <div className="field">
       <div className="field-heading">
         <label htmlFor="credential">连接凭据 <span lang="en">Credential</span></label>
-        {value && !invalid && <small className="valid-key" role="status"><Check size={14} /> 格式正确</small>}
+        {value && !invalid && (
+          <small className="valid-key" role="status">
+            <Check size={14} aria-hidden="true" /> 格式正确
+          </small>
+        )}
       </div>
       <div className={'credential-box' + (invalid ? ' invalid' : '')}>
         <input
@@ -80,9 +96,14 @@ export function CredentialField({
           type="button"
           className="paste"
           aria-label="从剪贴板粘贴"
-          onClick={() => void run(async () => change((await api.paste()).trim()))}
+          disabled={pasting}
+          onClick={() => {
+            if (pasting) return
+            setPasting(true)
+            void run(async () => change((await api.paste()).trim())).finally(() => setPasting(false))
+          }}
         >
-          <ClipboardPaste size={16} />
+          <ClipboardPaste size={16} aria-hidden="true" />
           粘贴
         </button>
       </div>

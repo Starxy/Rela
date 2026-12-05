@@ -69,7 +69,7 @@ pub fn install_args(root: &Path) -> Vec<OsString> {
     args.extend(
         [
             "--rpc-portal",
-            scm::AUTO_PORTAL,
+            scm::PIPE_PORTAL,
             "--rpc-portal-whitelist",
             "127.0.0.1/32",
             "--no-listener",
@@ -92,6 +92,11 @@ pub fn install(profile: &Profile, sid: String) -> Result<()> {
     directory(&engine, true)?;
     directory(&private, false)?;
     scm::remove()?; // Recheck ownership on the handles used to stop and delete.
+    let legacy = root.join("engine-v2");
+    if legacy.try_exists().map_err(|_| STORAGE)? {
+        check_tree(&legacy)?;
+        let _ = fs::remove_dir_all(&legacy);
+    }
     let marker = root.join("deployed.json");
     if marker.try_exists().map_err(|_| STORAGE)? {
         fs::remove_file(&marker).map_err(|_| STORAGE)?
@@ -105,7 +110,14 @@ pub fn install(profile: &Profile, sid: String) -> Result<()> {
         .and_then(|_| tmp.as_file().sync_all())
         .map_err(|_| STORAGE)?;
     tmp.persist(root.join("core.toml")).map_err(|_| STORAGE)?;
-    let status = Command::new(engine.join("easytier-cli.exe"))
+    let mut cmd = Command::new(engine.join("easytier-cli.exe"));
+    cmd.env_clear();
+    for var in ["SystemRoot", "PATH", "WINDIR"] {
+        if let Some(val) = std::env::var_os(var) {
+            cmd.env(var, val);
+        }
+    }
+    let status = cmd
         .args(install_args(&root))
         .current_dir(&engine)
         .creation_flags(0x08000000)

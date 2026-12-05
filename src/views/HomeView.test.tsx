@@ -16,6 +16,8 @@ vi.mock('../services/actions', () => ({
     paste: vi.fn(),
     open: vi.fn(),
     probe: vi.fn(),
+    sync: vi.fn(),
+    reloadCredential: vi.fn(),
   },
 }))
 afterEach(() => {
@@ -55,8 +57,9 @@ const data: Snapshot = {
   has_credential: false,
   credential_error: null,
   synced_at: null,
-  manifest_version: null,
+  manifest_version: 2,
   sync_status: '等待同步',
+  syncing: false,
   pending_changes: false,
   availability: {},
   probing: false,
@@ -76,6 +79,25 @@ test('首次引导离线可用，从剪贴板校验并一步保存连接', async
   expect(screen.getByText(/凭据格式不正确/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '从剪贴板粘贴' }))
   await vi.waitFor(() => expect((screen.getByLabelText(/连接凭据/) as HTMLInputElement).value).toBe(key))
+  fireEvent.click(screen.getByRole('button', { name: '保存并立即连接' }))
+  expect(api.onboard).toHaveBeenCalledWith(key, 'DESK-2', null, null)
+})
+test('引导页支持密钥库锁定时重试读取凭据，且清空高级选项提交 null', async () => {
+  const key = btoa('z'.repeat(32))
+  const locked: Snapshot = {
+    ...data,
+    settings: { ...data.settings, network_override: 'old-net', peers_override: ['tcp://1.2.3.4:1'] },
+    effective: { ...data.effective, network: 'old-net', peers: ['tcp://1.2.3.4:1'] },
+    credential_error: { code: 'keyring_unavailable', message: '无法访问系统密钥库，请先登录桌面并解锁密钥库。' },
+  }
+  render(<OnboardingView data={locked} run={run} />)
+  expect(screen.getByRole('alert').textContent).toContain('无法访问系统密钥库')
+  fireEvent.click(screen.getByRole('button', { name: '重试读取凭据' }))
+  expect(api.reloadCredential).toHaveBeenCalledOnce()
+
+  fireEvent.change(screen.getByLabelText(/连接凭据/), { target: { value: key } })
+  fireEvent.change(screen.getByLabelText('网络名称'), { target: { value: '   ' } })
+  fireEvent.change(screen.getByLabelText('连接节点'), { target: { value: ' \n ' } })
   fireEvent.click(screen.getByRole('button', { name: '保存并立即连接' }))
   expect(api.onboard).toHaveBeenCalledWith(key, 'DESK-2', null, null)
 })
@@ -114,10 +136,52 @@ test('资源统计只采用当前清单内已返回的探测结果', () => {
       { id: 'new', name: '新目录', kind: 'ssh' as const, address: '::1', port: 22, description: '' },
     ] },
   }
-  const view = render(<HomeView data={{ ...network, availability: { old: true } }} go={vi.fn()} run={run} />)
+  const old = { status: 'reachable' as const, elapsed_ms: 12 }
+  const view = render(<HomeView data={{ ...network, availability: { old } }} go={vi.fn()} run={run} />)
   expect(screen.getByText('共 1 项')).toBeTruthy()
-  view.rerender(<HomeView data={{ ...network, availability: { old: true, new: false } }} go={vi.fn()} run={run} />)
+  view.rerender(<HomeView data={{ ...network, availability: { old, new: { status: 'unreachable' } } }} go={vi.fn()} run={run} />)
   expect(screen.getByText('0 / 1 可访问')).toBeTruthy()
+  view.rerender(<HomeView data={{ ...network, probing: true, availability: { old, new: { status: 'reachable', elapsed_ms: 4 } } }} go={vi.fn()} run={run} />)
+  expect(screen.getByText('正在检测端口…')).toBeTruthy()
+  view.rerender(<HomeView data={{ ...network, has_credential: false, pending_changes: true }} go={vi.fn()} run={run} />)
+  expect(screen.getByText(/网络已切换/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '立即重连' })).toBeNull()
+})
+
+test('可离线同步清单，并在连接当前网络后按资源显示和重测 TCP 结果', () => {
+  const resources = ['spark', 'h800'].map((id, i) => ({
+    id, name: id, description: '', kind: 'ssh' as const, address: '192.168.200.10', port: i ? 42022 : 22,
+  }))
+  const snapshot: Snapshot = { ...data, effective: { ...data.effective, resources },
+    availability: { spark: { status: 'reachable', elapsed_ms: 14 }, h800: { status: 'timed_out' } } }
+  const page = (s: Snapshot) => <ResourcesView data={s} back={vi.fn()} run={run} />
+  const view = render(page(snapshot))
+  fireEvent.click(screen.getByRole('button', { name: '同步清单' }))
+  fireEvent.click(screen.getByRole('button', { name: '重测端口' }))
+  expect(api.sync).toHaveBeenCalledOnce()
+  expect(api.probe).not.toHaveBeenCalled()
+  expect(screen.getAllByText('连接后检测端口')).toHaveLength(2)
+  const connected: Snapshot = { ...snapshot, connection: { ...snapshot.connection, stage: 'connected' } }
+  view.rerender(page(connected))
+  expect(screen.getAllByText('重新连接当前网络后检测')).toHaveLength(2)
+  view.rerender(page({ ...connected, resources_ready: true }))
+  expect(screen.getByText('TCP 可达 · 14 ms').closest('article')?.textContent).toContain('192.168.200.10:22')
+  expect(screen.getByText('TCP 连接超时').closest('article')?.textContent).toContain('192.168.200.10:42022')
+  fireEvent.click(screen.getByRole('button', { name: '重测端口' }))
+  expect(api.probe).toHaveBeenCalledOnce()
+  view.rerender(page({ ...connected, resources_ready: true, probing: true }))
+  expect(screen.getAllByText('正在检测端口…')).toHaveLength(2)
+  view.rerender(
+    page({
+      ...connected,
+      resources_ready: true,
+      syncing: true,
+      availability: { spark: { status: 'reachable', elapsed_ms: 0 }, h800: { status: 'unreachable' } },
+    }),
+  )
+  expect((screen.getByRole('button', { name: '同步清单' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText('TCP 可达 · <1 ms')).toBeTruthy()
+  expect(screen.getByText('TCP 不可达').className).toContain('attention')
 })
 test('SSH 资源可按描述或地址筛选，未连接时点击资源名称也能复制连接说明', () => {
   const resources = Array.from({ length: 7 }, (_, i) => ({

@@ -26,6 +26,9 @@ jobs:
           $clangDir = python -c "import pathlib, clang; print(pathlib.Path(clang.__file__).parent / 'native')"
           "LIBCLANG_PATH=$clangDir" >> $env:GITHUB_ENV
           npm ci
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
       - name: Lint frontend
@@ -36,8 +39,19 @@ jobs:
         run: npm test
       - name: Build frontend
         run: npm run build
+      - uses: actions/cache/restore@v4
+        id: engine
+        with:
+          path: src-tauri/binaries
+          key: windows-engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/engine-source.json', 'scripts/prepare-easytier.mjs', 'scripts/engine-pe.mjs', 'scripts/easytier-windows/**') }}
       - name: Prepare verified EasyTier components
+        if: steps.engine.outputs.cache-hit != 'true'
         run: npm run prepare:core
+      - uses: actions/cache/save@v4
+        if: steps.engine.outputs.cache-hit != 'true'
+        with:
+          path: src-tauri/binaries
+          key: ${{ steps.engine.outputs.cache-primary-key }}
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test Rust and isolated loopback handshake

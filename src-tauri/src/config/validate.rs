@@ -32,7 +32,9 @@ fn parsed(s: &str) -> Option<Url> {
     .then_some(u)
 }
 pub fn web(s: &str) -> Option<Url> {
-    parsed(s).filter(|u| matches!(u.scheme(), "http" | "https"))
+    parsed(s).filter(|u| {
+        matches!(u.scheme(), "http" | "https") && u.port_or_known_default().is_some_and(|p| p > 0)
+    })
 }
 pub fn https(s: &str) -> bool {
     web(s).is_some_and(|u| u.scheme() == "https")

@@ -19,13 +19,16 @@ use std::net::Ipv4Addr;
 pub struct Windows;
 impl super::PlatformOps for Windows {
     fn readings(&self) -> Result<crate::engine::process::Readings> {
-        let Some(portal) = scm::running_portal()? else {
+        let Some((pipe, pid)) = scm::running_pipe()? else {
             return Ok(Default::default());
         };
+        let dir = security::service_directory()?.join("engine");
+        security::trusted(&dir)?;
+        crate::engine::assets::verified(crate::engine::assets::CLI, &dir)?;
         Ok(crate::engine::process::readings(
-            &crate::engine::assets::bundle()?,
-            &portal,
-            None,
+            &dir,
+            crate::engine::toml_gen::PORTAL,
+            crate::engine::process::Transport::NamedPipe { name: &pipe, pid },
         ))
     }
     fn autostart(&self) -> Result<bool> {

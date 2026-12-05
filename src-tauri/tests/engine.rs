@@ -40,6 +40,15 @@ fn credential_profile_uses_rfc7748_public_key_and_no_shared_password() {
         value["flags"].get("dev_name").and_then(toml::Value::as_str),
         (!cfg!(target_os = "macos")).then_some("Rela")
     );
+    let mut loopback = p;
+    loopback.peers = vec!["tcp://127.0.0.1:11010".into()];
+    let loopback_table: toml::Table = toml::from_str(&loopback.render().unwrap()).unwrap();
+    assert_eq!(
+        loopback_table["flags"]
+            .get("bind_device")
+            .and_then(toml::Value::as_bool),
+        Some(false)
+    );
 }
 #[test]
 fn connected_requires_every_signal_and_never_exposes_the_node_config() {
@@ -93,6 +102,31 @@ fn route_latency_uses_only_measured_rtt() {
     assert_eq!(c.latency_ms, Some(48));
     metrics(&mut c, &routes[1..2], None, |_| None);
     assert_eq!(c.latency_ms, None);
+
+    // Subnet routers without a virtual IPv4 still match gateway proxy_cidrs.
+    let subnet_only: Vec<Route> =
+        serde_json::from_str(r#"[{"ipv4":"","path_len":1,"proxy_cidrs":"192.168.50.0/24"}]"#)
+            .unwrap();
+    metrics(
+        &mut c,
+        &subnet_only,
+        Some("192.168.50.10".parse().unwrap()),
+        |_| Some(9),
+    );
+    assert_eq!(c.method, Some("direct"));
+    assert_eq!(c.latency_ms, Some(9));
+    assert_eq!(c.gateway_online, Some(true));
+}
+
+#[test]
+fn reachability_skips_malformed_peers_and_probes_valid_ones() {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let peers = vec!["not-a-valid-url".into(), format!("tcp://127.0.0.1:{port}")];
+    assert_eq!(
+        tauri::async_runtime::block_on(reachability::tcp(&peers)),
+        Some(true)
+    );
 }
 struct Fake {
     meta: Mutex<Option<Deployment>>,

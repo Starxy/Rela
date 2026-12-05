@@ -32,25 +32,28 @@ impl Profile {
     }
     pub fn render(&self) -> Result<Zeroizing<String>> {
         use crate::config::validate::{label, peers};
+        use std::fmt::Write as _;
         if !label(&self.network, 128) || !label(&self.device_name, 64) || !peers(&self.peers) {
             return Err(INVALID);
         }
         let public = public_key(self.key.expose())?;
         let quote = |s: &str| toml::Value::String(s.into()).to_string();
-        let mut text = Zeroizing::new(format!(
+        let capacity = 1024usize.max(512 + self.peers.iter().map(|p| p.len() + 32).sum::<usize>());
+        let mut text = Zeroizing::new(String::with_capacity(capacity));
+        let _ = write!(
+            text,
             "instance_name = \"rela\"\ninstance_id = \"{INSTANCE}\"\nhostname = {}\ndhcp = true\nlisteners = []\n\n[network_identity]\nnetwork_name = {}\n\n[secure_mode]\nenabled = true\nlocal_private_key = \"{}\"\nlocal_public_key = \"{public}\"\n\n[flags]\nprivate_mode = {}\ndisable_p2p = {}\n",
             quote(&self.device_name),
             quote(&self.network),
             self.key.expose(),
             self.private_mode,
             self.disable_p2p
-        ));
+        );
         // Darwin assigns the next available utun device.
         #[cfg(not(target_os = "macos"))]
         text.push_str("dev_name = \"Rela\"\n");
         // Pinning the outbound connection to a physical NIC makes a local peer
         // unreachable on a desktop with an active Ethernet or Wi-Fi interface.
-        #[cfg(unix)]
         if self.peers.iter().any(|peer| {
             url::Url::parse(peer).is_ok_and(|url| {
                 url.host_str().is_some_and(|host| {
@@ -65,7 +68,7 @@ impl Profile {
             text.push_str("bind_device = false\n");
         }
         for peer in &self.peers {
-            text.push_str(&format!("\n[[peer]]\nuri = {}\n", quote(peer)));
+            let _ = write!(text, "\n[[peer]]\nuri = {}\n", quote(peer));
         }
         Ok(text)
     }

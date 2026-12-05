@@ -118,33 +118,37 @@ pub fn metrics(
     gateway: Option<Ipv4Addr>,
     ping: impl Fn(Ipv4Addr) -> Option<u32>,
 ) {
-    let mut candidates = routes
-        .iter()
-        .filter(|r| r.path_len > 0 && ipv4(&r.ipv4).is_some());
     let best = if let Some(ip) = gateway {
-        candidates
-            .clone()
+        routes
+            .iter()
+            .filter(|r| r.path_len > 0)
             .find(|r| ipv4(&r.ipv4) == Some(ip))
             .or_else(|| {
-                candidates.find(|r| {
-                    r.proxy_cidrs.split(',').any(|s| {
-                        s.trim()
-                            .parse::<ipnet::Ipv4Net>()
-                            .is_ok_and(|net| net.contains(&ip))
+                routes
+                    .iter()
+                    .filter(|r| r.path_len > 0 && !r.proxy_cidrs.is_empty())
+                    .find(|r| {
+                        r.proxy_cidrs.split(',').any(|s| {
+                            s.trim()
+                                .parse::<ipnet::Ipv4Net>()
+                                .is_ok_and(|net| net.contains(&ip))
+                        })
                     })
-                })
             })
     } else {
-        candidates.min_by(|a, b| {
-            a.path_len
-                .cmp(&b.path_len)
-                .then_with(|| {
-                    a.sample()
-                        .unwrap_or(f64::INFINITY)
-                        .total_cmp(&b.sample().unwrap_or(f64::INFINITY))
-                })
-                .then_with(|| a.ipv4.cmp(&b.ipv4))
-        })
+        routes
+            .iter()
+            .filter(|r| r.path_len > 0 && ipv4(&r.ipv4).is_some())
+            .min_by(|a, b| {
+                a.path_len
+                    .cmp(&b.path_len)
+                    .then_with(|| {
+                        a.sample()
+                            .unwrap_or(f64::INFINITY)
+                            .total_cmp(&b.sample().unwrap_or(f64::INFINITY))
+                    })
+                    .then_with(|| a.ipv4.cmp(&b.ipv4))
+            })
     };
     conn.method = best.map(|r| if r.path_len == 1 { "direct" } else { "relay" });
     conn.target = gateway.or_else(|| best.and_then(|r| ipv4(&r.ipv4)));

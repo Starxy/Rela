@@ -20,13 +20,18 @@ export function OnboardingView({
   const [network, setNetwork] = useState<string | undefined>()
   const [peers, setPeers] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
+  const [reloading, setReloading] = useState(false)
+  const displayNetwork =
+    network === undefined
+      ? data.effective.network
+      : network.trim() || data.default_network
   return (
     <section className="onboarding">
       <header className="welcome">
         <img src={logo} width="70" height="70" alt="" />
         <div>
           <h1>欢迎使用 Rela</h1>
-          <p>接入实验室网络 <strong>{network || data.effective.network}</strong></p>
+          <p>接入实验室网络 <strong>{displayNetwork}</strong></p>
         </div>
       </header>
       <form
@@ -34,27 +39,52 @@ export function OnboardingView({
           e.preventDefault()
           if (busy || !device.trim() || !validCredential(key)) return
           setBusy(true)
+          const nextNetwork =
+            network === undefined
+              ? data.settings.network_override
+              : (() => {
+                  const trimmed = network.trim()
+                  return trimmed && trimmed !== data.default_network ? trimmed : null
+                })()
+          const nextPeers =
+            peers === undefined
+              ? data.settings.peers_override
+              : (() => {
+                  const parsed = lines(peers)
+                  return parsed.length > 0 ? parsed : null
+                })()
           void run(async () => {
-            await api.onboard(
-              key.trim(),
-              device.trim(),
-              network?.trim() || data.settings.network_override,
-              peers === undefined ? data.settings.peers_override : lines(peers),
-            )
+            await api.onboard(key.trim(), device.trim(), nextNetwork, nextPeers)
             setKey('')
             onSaved?.()
           }).finally(() => setBusy(false))
         }}
       >
-        {data.credential_error && <p className="error" role="alert">{data.credential_error.message}</p>}
+        {data.credential_error && (
+          <div className="credential-alert" role="alert">
+            <p className="error">{data.credential_error.message}</p>
+            <button
+              type="button"
+              className="text"
+              disabled={reloading}
+              onClick={() => {
+                if (reloading) return
+                setReloading(true)
+                void run(api.reloadCredential).finally(() => setReloading(false))
+              }}
+            >
+              {reloading ? '正在重试…' : '重试读取凭据'}
+            </button>
+          </div>
+        )}
         <CredentialField value={key} change={setKey} run={run} />
         <button className="primary connect-submit" disabled={busy || !validCredential(key) || !device.trim()}>
-          {busy ? '正在保存…' : '保存并立即连接'} <ArrowRight size={17} />
+          {busy ? '正在保存…' : '保存并立即连接'} <ArrowRight size={17} aria-hidden="true" />
         </button>
         <details className="advanced">
           <summary>
             自定义设备名称与高级接入
-            <ChevronDown size={16} />
+            <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <label>
             设备名称
@@ -64,6 +94,7 @@ export function OnboardingView({
             网络名称
             <input
               value={network ?? data.effective.network}
+              maxLength={128}
               onChange={(e) => setNetwork(e.target.value)}
             />
           </label>
@@ -77,7 +108,7 @@ export function OnboardingView({
         </details>
       </form>
       <footer className="privacy">
-        <LockKeyhole size={15} />
+        <LockKeyhole size={15} aria-hidden="true" />
         <span>凭据由实验室管理员签发，仅加密保存在本机。</span>
       </footer>
     </section>

@@ -19,11 +19,16 @@ export interface Resource {
   port: number | null
   description: string
 }
+export type ProbeResult =
+  | { status: 'reachable'; elapsed_ms: number }
+  | { status: 'unreachable' | 'timed_out' }
+
 export interface Snapshot {
   update: Release | null
   connection: Connection
-  availability: Record<string, boolean>
+  availability: Partial<Record<string, ProbeResult>>
   probing: boolean
+  syncing: boolean
   resources_ready: boolean
   pending_changes: boolean
   version: string
@@ -36,7 +41,7 @@ export interface Snapshot {
   has_credential: boolean
   credential_error: { code: string; message: string } | null
   synced_at: string | null
-  manifest_version: number | null
+  manifest_version: number
   sync_status: string
 }
 export type Stage =
@@ -63,8 +68,9 @@ export interface Release {
   version: string
   tag: string
 }
+export type CheckLevel = 'ok' | 'attention' | 'muted'
 export interface DiagnosticReport {
   generated_at: string
   version: string
-  checks: { title: string; status: string; detail: string }[]
+  checks: { title: string; status: string; detail: string; level: CheckLevel }[]
 }

@@ -31,7 +31,11 @@ pub fn remove_installed(exe: &std::path::Path) -> Result<()> {
     if !exe.is_absolute() {
         return Err(ERROR);
     }
-    let expected = format!("\"{}\" --minimized", exe.display());
+    let normalized = exe.to_string_lossy();
+    let expected = format!(
+        "\"{}\" --minimized",
+        normalized.strip_prefix(r"\\?\").unwrap_or(&normalized)
+    );
     let users = RegKey::predef(winreg::enums::HKEY_USERS);
     for name in users.enum_keys() {
         let sid = name.map_err(|_| ERROR)?;
@@ -40,17 +44,35 @@ pub fn remove_installed(exe: &std::path::Path) -> Result<()> {
         }
         let key = match users.open_subkey_with_flags(format!(r"{sid}\{RUN}"), KEY_READ) {
             Ok(key) => key,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                continue;
+            }
             Err(_) => return Err(ERROR),
         };
         if key
             .get_value::<String, _>("Rela")
             .is_ok_and(|v| v.eq_ignore_ascii_case(&expected))
         {
-            users
+            match users
                 .open_subkey_with_flags(format!(r"{sid}\{RUN}"), KEY_SET_VALUE)
                 .and_then(|key| key.delete_value("Rela"))
-                .map_err(|_| ERROR)?;
+            {
+                Ok(()) => (),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                    ) =>
+                {
+                    continue;
+                }
+                Err(_) => return Err(ERROR),
+            }
         }
     }
     Ok(())

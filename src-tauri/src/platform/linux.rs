@@ -91,3 +91,20 @@ pub fn deactivate() -> Result<()> {
 pub fn reload() -> Result<()> {
     ctl(&["daemon-reload"])
 }
+pub fn is_rela_unit(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let mut has_exec = false;
+    let mut has_root = false;
+    for line in text.lines().map(str::trim) {
+        if line == "ExecStart=/usr/bin/rela --network-broker" {
+            has_exec = true;
+        } else if line.starts_with("ReadWritePaths=") && line.contains(ROOT) {
+            has_root = true;
+        } else if line.starts_with("ExecStart=") {
+            return false;
+        }
+    }
+    has_exec && has_root
+}

@@ -105,3 +105,11 @@ pub fn deactivate() -> Result<()> {
 pub fn reload() -> Result<()> {
     Ok(())
 }
+pub fn is_rela_unit(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    text.contains("<string>com.starxy.rela.network</string>")
+        && text.contains(&format!("<string>{ENGINE_DIR}/rela</string>"))
+        && text.contains("<string>--network-broker</string>")
+}

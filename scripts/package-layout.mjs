@@ -9,6 +9,7 @@ export const root = fileURLToPath(new URL('../', import.meta.url))
 export const artifactDir = path.join(root, 'artifacts')
 export const releaseDir = path.join(root, 'target/release')
 const project = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+const engineSource = JSON.parse(await readFile(new URL('./engine-source.json', import.meta.url), 'utf8'))
 const prefix = 'Rela-' + project.version + '-windows-x64'
 export const setupName = prefix + '-setup.exe'
 export const portableName = prefix + '-portable.zip'
@@ -32,7 +33,12 @@ export async function payload() {
   const files = new Map()
   files.set('Rela.exe', await readFile(path.join(releaseDir, 'rela.exe')))
   const lock = JSON.parse(await readFile(path.join(root, 'src-tauri/binaries/engine-lock.json'), 'utf8'))
-  if (lock.version !== '2.7.1' || Object.keys(lock.files).sort().join() !== engineNames.join())
+  if (
+    lock.version !== engineSource.version ||
+    lock.arch !== 'x86_64' ||
+    lock.dynamic_rpc !== 1 ||
+    Object.keys(lock.files).sort().join() !== engineNames.join()
+  )
     throw new Error('引擎清单不匹配')
   const dir = path.join(root, 'src-tauri/binaries/easytier')
   if ((await readdir(dir)).sort().join() !== engineNames.join()) throw new Error('引擎目录存在意外文件')

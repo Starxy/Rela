@@ -76,18 +76,28 @@ impl PlatformOps for Native {
     }
     fn deploy(&self, profile: &Profile) -> Result<()> {
         let engine = crate::engine::assets::hash(env!("RELA_ENGINE_MANIFEST").as_bytes());
+        let mut elevated = false;
         if !broker::request(broker::Request::Inspect)?.is_some_and(|s| s.engine == engine) {
             os::elevate("--network-install", uid())?;
+            elevated = true;
         }
         let until = Instant::now() + Duration::from_secs(10);
         loop {
-            if broker::request(broker::Request::Configure {
-                profile,
-                engine: engine.clone(),
-            })?
-            .is_some()
-            {
-                return Ok(());
+            if let Some(status) = broker::request(broker::Request::Inspect)? {
+                if elevated && status.engine != engine {
+                    return Err(AppError::new(
+                        "helper_version_mismatch",
+                        "系统网络组件版本与当前应用不一致，请重新运行安装包完成更新。",
+                    ));
+                }
+                if broker::request(broker::Request::Configure {
+                    profile,
+                    engine: engine.clone(),
+                })?
+                .is_some()
+                {
+                    return Ok(());
+                }
             }
             if Instant::now() >= until {
                 return Err(SERVICE);
@@ -107,6 +117,9 @@ impl PlatformOps for Native {
         if std::path::Path::new(os::ROOT)
             .try_exists()
             .map_err(|_| SERVICE)?
+            || std::path::Path::new(os::UNIT_PATH)
+                .try_exists()
+                .map_err(|_| SERVICE)?
         {
             os::elevate("--network-remove", uid())?;
         }

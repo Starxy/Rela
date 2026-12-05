@@ -85,8 +85,9 @@ const [source, release, protoc, vcArchive, yyArchive] = await Promise.all([
 // Extract fresh verified sources. The separate Cargo target dir retains incremental build products.
 const sourceDir = await mkdtemp(path.join(build, 'source-'))
 const toolDir = path.join(build, 'protoc')
+const vc = path.join(build, 'vc-ltl')
+const yy = path.join(build, 'yy-thunks')
 const target = path.join(build, 'cargo-target')
-await mkdir(toolDir, { recursive: true })
 try {
   const links = ['LICENSE', 'README.md', 'README_CN.md', 'assets']
   run('tar', ['-xf', source, '--strip-components', '1', ...links.map(name => '--exclude=*/easytier/' + name), '-C', sourceDir])
@@ -96,9 +97,11 @@ try {
     cwd: sourceDir, env: { ...process.env, GIT_CEILING_DIRECTORIES: build }, stdio: 'inherit',
   })
   await cp(path.join(rpcSource, 'rela_windows_rpc.rs'), path.join(sourceDir, 'easytier/src/rela_windows_rpc.rs'))
+  for (const dir of [toolDir, vc, yy]) {
+    await rm(dir, { recursive: true, force: true })
+    await mkdir(dir, { recursive: true })
+  }
   run('tar', ['-xf', protoc, '-C', toolDir])
-  const vc = path.join(build, 'vc-ltl')
-  const yy = path.join(build, 'yy-thunks')
   for (const [archive, dir] of [[vcArchive, vc], [yyArchive, yy]]) run('7z', ['x', '-y', '-o' + dir, archive])
   const env = { ...process.env, PROTOC: path.join(toolDir, 'bin/protoc.exe'), PROTOC_INCLUDE: path.join(toolDir, 'include'), CARGO_TARGET_DIR: target,
     VC_LTL: vc, YY_THUNKS: yy, GIT_CEILING_DIRECTORIES: build, CARGO_PROFILE_RELEASE_LTO: 'thin', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' }
@@ -117,7 +120,7 @@ try {
     const version = run(path.join(engine, name), ['--version'], { cwd: engine, encoding: 'utf8', timeout: 5000 })
     if (!version.includes(lock.version)) throw new Error('网络引擎版本校验失败')
   }
-  await put(path.join(engine, '../engine-lock.json'), JSON.stringify({ version: lock.version, commit: lock.commit, dynamic_rpc: 1, files }))
+  await put(path.join(engine, '../engine-lock.json'), JSON.stringify({ version: lock.version, commit: lock.commit, arch: 'x86_64', dynamic_rpc: 1, files }))
   console.log('EasyTier 源码构建和三个运行时组件校验通过。')
 } finally {
   if (path.dirname(await realpath(sourceDir)) === await realpath(build)) await rm(sourceDir, { recursive: true, force: true })

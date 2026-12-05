@@ -10,10 +10,13 @@ test('诊断页复制与导出使用屏幕上同一份报告', async () => {
   const generated_at = '2026-11-30T08:00:00Z'
   vi.mocked(api.diagnose).mockResolvedValue({
     generated_at,
-    version: '0.2.0',
-    checks: [{ title: '路由与网关', status: '正常', detail: '网关延迟 17 ms' }],
+    version: '0.3.2',
+    checks: [
+      { title: '路由与网关', status: '正常', level: 'ok', detail: '网关延迟 17 ms' },
+      { title: '实验室资源探测', status: '部分或全部不可达', level: 'attention', detail: '1 / 2 项资源端口可达（1 项超时）。' },
+    ],
   })
-  vi.mocked(api.exportReport).mockResolvedValue('data/logs/report.json')
+  vi.mocked(api.exportReport).mockResolvedValue('data/logs/diagnostics-20261130-080000-deadbeef.json')
   render(
     <DiagnosticsView
       back={vi.fn()}
@@ -23,9 +26,10 @@ test('诊断页复制与导出使用屏幕上同一份报告', async () => {
     />,
   )
   await screen.findByText('网关延迟 17 ms')
+  expect(screen.getByText('1 项需关注')).toBeTruthy()
   fireEvent.click(screen.getByText('复制诊断摘要'))
   fireEvent.click(screen.getByText('导出诊断文件'))
-  await screen.findByText(/data\/logs\/report.json/)
+  await screen.findByText(/diagnostics-20261130-080000-deadbeef\.json/)
   expect(api.copyReport).toHaveBeenCalledWith(generated_at)
   expect(api.exportReport).toHaveBeenCalledWith(generated_at)
 })
