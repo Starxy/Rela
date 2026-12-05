@@ -61,12 +61,41 @@ fn exported_report_and_copied_summary_share_five_allowlisted_observations() {
             .all(|c| matches!(c["level"].as_str(), Some("ok" | "attention" | "muted")))
     );
     assert_eq!(info.checks[0].level, "ok");
+    assert_eq!(info.checks[3].title, "路由与实验室跳板");
+    assert!(info.checks[3].detail.contains("实验室跳板 10.1.2.3"));
     assert_eq!(info.checks[4].level, "attention");
     assert!(
         info.checks
             .iter()
             .all(|c| info.summary().contains(&c.detail))
     );
+    let unreachable_obs = Observation {
+        service: ServiceState::Running,
+        rpc: true,
+        matches: true,
+        connected_peers: 1,
+        ip: Some(ip),
+        tun: true,
+        connection: Connection {
+            stage: Stage::Connected,
+            method: Some("relay"),
+            target: Some("192.168.200.10".parse().unwrap()),
+            latency_ms: None,
+            gateway_online: Some(false),
+            ..Default::default()
+        },
+    };
+    let offline_gw = report(
+        true,
+        Some(&unreachable_obs),
+        Some("192.168.200.10".parse().unwrap()),
+        None,
+        None,
+        2,
+        Some(0),
+    );
+    assert_eq!(offline_gw.checks[3].status, "不可达");
+    assert_eq!(offline_gw.checks[3].level, "attention");
     for s in [&bytes, &info.summary()] {
         assert!(s.contains("2 / 3") && s.contains("17 ms") && s.contains("10.1.2.3"));
         for forbidden in [

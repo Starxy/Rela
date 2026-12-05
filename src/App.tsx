@@ -12,7 +12,7 @@ import { Page, useActions } from './views/shared'
 import { api } from './services/actions'
 import logo from '../assets/rela.svg'
 
-const MONO_FACTS = new Set(['虚拟 IP', '探测目标', '校园网关', '接入节点', '引擎版本'])
+const MONO_FACTS = new Set(['虚拟 IP', '探测目标', '实验室跳板', '接入节点', '引擎版本'])
 
 function transitionView(update: () => void) {
   const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
@@ -101,7 +101,7 @@ export function App() {
             网络: data.effective.network,
             '虚拟 IP': data.connection.virtual_ip ?? '—',
             探测目标: data.connection.target ?? '—',
-            校园网关: data.settings.gateway_ip ?? '未配置',
+            实验室跳板: data.effective.gateway ?? '未配置',
             接入节点: (data.connection.active_peers.length
               ? data.connection.active_peers
               : data.effective.peers

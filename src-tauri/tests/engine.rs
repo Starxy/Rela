@@ -83,38 +83,64 @@ fn connected_requires_every_signal_and_never_exposes_the_node_config() {
     );
 }
 #[test]
-fn route_latency_uses_only_measured_rtt() {
-    let routes:Vec<Route>=serde_json::from_str(r#"[{"ipv4":"10.0.0.1","path_len":0},{"ipv4":"10.0.0.2","path_len":1,"next_hop_lat":0,"path_latency":999},{"ipv4":"10.0.0.3","path_len":1,"next_hop_lat":21.3},{"ipv4":"10.0.0.4","path_len":2,"proxy_cidrs":"192.168.1.0/24","next_hop_lat":3}]"#).unwrap();
+fn route_latency_and_method_evaluate_the_laboratory_gateway_not_entry_peer() {
+    let routes: Vec<Route> = serde_json::from_str(
+        r#"[
+            {"ipv4":"10.0.0.1","path_len":0},
+            {"ipv4":"10.0.0.2","path_len":1,"next_hop_lat":0,"path_latency":999},
+            {"ipv4":"10.0.0.3","path_len":1,"next_hop_lat":8.4},
+            {"ipv4":"10.0.0.4","path_len":2,"proxy_cidrs":"192.168.200.0/24","next_hop_lat":3}
+        ]"#,
+    )
+    .unwrap();
+    let spark: std::net::Ipv4Addr = "192.168.200.10".parse().unwrap();
     let mut c = Connection::default();
+
+    // Without a laboratory gateway, never fall back to the 1-hop entry node (e.g. 228).
     metrics(&mut c, &routes, None, |_| {
-        panic!("direct RTT already available")
+        panic!("should not ping when no gateway is set")
     });
-    assert_eq!(c.target.unwrap().to_string(), "10.0.0.3");
-    assert_eq!(c.latency_ms, Some(21));
-    assert_eq!(c.method, Some("direct"));
-    metrics(
-        &mut c,
-        &routes,
-        Some("192.168.1.1".parse().unwrap()),
-        |_| Some(48),
-    );
+    assert_eq!(c.target, None);
+    assert_eq!(c.method, None);
+    assert_eq!(c.latency_ms, None);
+    assert_eq!(c.gateway_online, None);
+
+    // Spark reached through a 2-hop subnet router reports relay + real RTT to Spark,
+    // ignoring the 1-hop entry node at 10.0.0.3 (next_hop_lat 8.4).
+    metrics(&mut c, &routes, Some(spark), |ip| {
+        assert_eq!(ip, spark);
+        Some(48)
+    });
+    assert_eq!(c.target, Some(spark));
     assert_eq!(c.method, Some("relay"));
     assert_eq!(c.latency_ms, Some(48));
-    metrics(&mut c, &routes[1..2], None, |_| None);
-    assert_eq!(c.latency_ms, None);
+    assert_eq!(c.gateway_online, Some(true));
 
-    // Subnet routers without a virtual IPv4 still match gateway proxy_cidrs.
-    let subnet_only: Vec<Route> =
-        serde_json::from_str(r#"[{"ipv4":"","path_len":1,"proxy_cidrs":"192.168.50.0/24"}]"#)
-            .unwrap();
-    metrics(
-        &mut c,
-        &subnet_only,
-        Some("192.168.50.10".parse().unwrap()),
-        |_| Some(9),
-    );
+    // When no route matches the gateway yet, method is None and failed ping reports offline.
+    metrics(&mut c, &routes[..3], Some(spark), |_| None);
+    assert_eq!(c.target, Some(spark));
+    assert_eq!(c.method, None);
+    assert_eq!(c.latency_ms, None);
+    assert_eq!(c.gateway_online, Some(false));
+
+    // Subnet routers without a virtual IPv4 still match gateway proxy_cidrs,
+    // and longest-prefix match wins over broader CIDRs.
+    let subnet_only: Vec<Route> = serde_json::from_str(
+        r#"[
+            {"ipv4":"10.0.0.5","path_len":2,"proxy_cidrs":"192.168.0.0/16"},
+            {"ipv4":"","path_len":1,"proxy_cidrs":"192.168.200.0/24"}
+        ]"#,
+    )
+    .unwrap();
+    metrics(&mut c, &subnet_only, Some(spark), |_| Some(9));
     assert_eq!(c.method, Some("direct"));
     assert_eq!(c.latency_ms, Some(9));
+    assert_eq!(c.gateway_online, Some(true));
+
+    // Direct 1-hop virtual IP gateway falls back to next_hop_lat if ICMP ping is filtered.
+    metrics(&mut c, &routes, Some("10.0.0.3".parse().unwrap()), |_| None);
+    assert_eq!(c.method, Some("direct"));
+    assert_eq!(c.latency_ms, Some(8));
     assert_eq!(c.gateway_online, Some(true));
 }
 

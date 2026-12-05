@@ -153,18 +153,18 @@ export function HomeView({ data, go, run }: { data: Snapshot; go: (v: View, orig
         <ChevronRight size={18} aria-hidden="true" />
       </button>
       <dl className="metrics">
-        <div title={c.target ?? undefined}>
+        <div title={c.target ? '实验室跳板 ' + c.target : undefined}>
           <dt>延迟</dt>
-          <dd>{c.latency_ms == null ? '—' : c.latency_ms + ' ms'}</dd>
+          <dd>{c.latency_ms == null ? '—' : c.latency_ms === 0 ? '<1 ms' : c.latency_ms + ' ms'}</dd>
         </div>
         <div>
           <dt>连接方式</dt>
           <dd>{c.method === 'direct' ? '直连' : c.method === 'relay' ? '中继' : '—'}</dd>
         </div>
-        <div>
-          <dt>校园网关</dt>
+        <div title={data.effective.gateway ?? undefined}>
+          <dt>实验室跳板</dt>
           <dd>
-            {!data.settings.gateway_ip
+            {!data.effective.gateway
               ? '未配置'
               : c.gateway_online == null
                 ? '—'

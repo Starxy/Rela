@@ -35,9 +35,10 @@ export interface Snapshot {
   engine_version: string
   revision: number
   settings: Settings
-  effective: { network: string; peers: string[]; resources: Resource[] }
+  effective: { network: string; peers: string[]; gateway: string | null; resources: Resource[] }
   default_network: string
   default_peers: string[]
+  default_gateway: string | null
   has_credential: boolean
   credential_error: { code: string; message: string } | null
   synced_at: string | null

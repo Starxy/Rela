@@ -21,12 +21,22 @@ fn offline_and_portable_paths() {
     let e = merge(&Settings::default(), None);
     assert_eq!(e.network, "lab201");
     assert_eq!(e.peers, ["tcp://47.93.55.228:12010"]);
+    assert_eq!(e.gateway, Some("192.168.200.10".parse().unwrap()));
     assert!(e.resources == Manifest::parse(PROD).unwrap().resources);
+    let custom_gw = Settings {
+        gateway_ip: Some("10.20.0.1".parse().unwrap()),
+        ..Settings::default()
+    };
+    assert_eq!(
+        merge(&custom_gw, None).gateway,
+        Some("10.20.0.1".parse().unwrap())
+    );
     let other = Settings {
         network_override: Some("other".into()),
         ..Settings::default()
     };
     assert!(merge(&other, None).resources.is_empty());
+    assert_eq!(merge(&other, None).gateway, None);
 }
 struct Fallback;
 impl Fetch for Fallback {

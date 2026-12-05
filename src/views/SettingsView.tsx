@@ -40,6 +40,7 @@ export function SettingsView({
   const [draft, setDraft] = useState<Partial<Settings>>({})
   const [networkDraft, setNetworkDraft] = useState<string>()
   const [peersDraft, setPeersDraft] = useState<string>()
+  const [gatewayDraft, setGatewayDraft] = useState<string>()
   const [key, setKey] = useState('')
   const [changeKey, setChangeKey] = useState(false)
   const [confirm, setConfirm] = useState<'clear' | 'uninstall'>()
@@ -56,6 +57,8 @@ export function SettingsView({
     networkDraft !== undefined ? networkDraft : (data.settings.network_override ?? data.default_network)
   const peersValue =
     peersDraft !== undefined ? peersDraft : (edit.peers_override?.join('\n') ?? data.default_peers.join('\n'))
+  const gatewayValue =
+    gatewayDraft !== undefined ? gatewayDraft : (data.settings.gateway_ip ?? data.default_gateway ?? '')
 
   const online = data.connection.stage === 'connected'
   const disconnected = data.connection.stage === 'idle' || data.connection.stage === 'failed'
@@ -81,13 +84,14 @@ export function SettingsView({
 
   const save = (reconnect: boolean) => {
     if (!canSave) return
-    const gatewayIp = edit.gateway_ip?.trim() || null
-    if (gatewayIp && !validIpv4(gatewayIp)) {
-      const msg = '请输入有效的校园网关 IPv4 地址。'
+    const rawGateway = gatewayValue.trim()
+    if (rawGateway && !validIpv4(rawGateway)) {
+      const msg = '请输入有效的实验室跳板 IPv4 地址。'
       setFieldError({ field: 'gateway', message: msg })
       notify?.(msg, true)
       return
     }
+    const gatewayIp = rawGateway && rawGateway !== data.default_gateway ? rawGateway : null
     const customUrl = edit.custom_resources_url?.trim() || null
     if (customUrl && !validHttpsUrl(customUrl)) {
       const msg = '配置源地址必须以 https:// 开头。'
@@ -130,6 +134,7 @@ export function SettingsView({
         setDraft({})
         setNetworkDraft(undefined)
         setPeersDraft(undefined)
+        setGatewayDraft(undefined)
         setKey('')
         setChangeKey(false)
         if (reconnect) await api.reconnect()
@@ -253,16 +258,16 @@ export function SettingsView({
             {restoring ? '正在恢复…' : '恢复线上默认节点'}
           </button>
           <label>
-            校园网关 IPv4（可选）
+            实验室跳板 IPv4
             <input
-              value={edit.gateway_ip ?? ''}
+              value={gatewayValue}
               aria-invalid={fieldError?.field === 'gateway'}
               aria-describedby={fieldError?.field === 'gateway' ? 'gateway-error' : undefined}
               onChange={(e) => {
                 if (fieldError?.field === 'gateway') setFieldError(null)
-                set('gateway_ip', e.target.value || null)
+                setGatewayDraft(e.target.value)
               }}
-              placeholder="留空时检测远端节点"
+              placeholder={data.default_gateway ? '默认 ' + data.default_gateway : '留空时暂不检测跳板'}
             />
             {fieldError?.field === 'gateway' && (
               <small className="error" id="gateway-error" role="alert">

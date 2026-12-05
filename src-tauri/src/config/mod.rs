@@ -3,9 +3,11 @@ pub mod store;
 pub mod sync;
 pub mod validate;
 use crate::protocol::{INVALID, Result};
-use schema::{Cache, Manifest, Resource};
+use schema::{Cache, Kind, Manifest, Resource};
 use serde::{Deserialize, Serialize};
 use std::{net::Ipv4Addr, sync::LazyLock};
+
+pub const DEFAULT_GATEWAY: Ipv4Addr = Ipv4Addr::new(192, 168, 200, 10);
 
 static BUNDLED_MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
     Manifest::parse(include_bytes!("../../../resources.json"))
@@ -81,7 +83,37 @@ impl Settings {
 pub struct Effective {
     pub network: String,
     pub peers: Vec<String>,
+    pub gateway: Option<Ipv4Addr>,
     pub resources: Vec<Resource>,
+}
+fn unicast_ipv4(ip: Ipv4Addr) -> bool {
+    !ip.is_unspecified() && !ip.is_loopback() && !ip.is_multicast() && !ip.is_broadcast()
+}
+fn resource_ipv4(r: &Resource) -> Option<Ipv4Addr> {
+    let ip = match r.kind {
+        Kind::Ssh => r.address.parse::<Ipv4Addr>().ok()?,
+        Kind::Web => validate::web(&r.address)?
+            .host_str()?
+            .trim_matches(['[', ']'])
+            .parse::<Ipv4Addr>()
+            .ok()?,
+        Kind::Nas => validate::unc(&r.address)?.parse::<Ipv4Addr>().ok()?,
+    };
+    unicast_ipv4(ip).then_some(ip)
+}
+pub fn default_gateway(manifest: &Manifest) -> Option<Ipv4Addr> {
+    manifest
+        .gateway
+        .filter(|&ip| unicast_ipv4(ip))
+        .or_else(|| {
+            manifest
+                .resources
+                .iter()
+                .find(|r| r.id.eq_ignore_ascii_case("spark"))
+                .and_then(resource_ipv4)
+        })
+        .or_else(|| manifest.resources.iter().find_map(resource_ipv4))
+        .or_else(|| (manifest.network == "lab201").then_some(DEFAULT_GATEWAY))
 }
 pub fn bundled_manifest() -> &'static Manifest {
     &BUNDLED_MANIFEST
@@ -100,7 +132,11 @@ pub fn merge(s: &Settings, cache: Option<&Cache>) -> Effective {
         .peers_override
         .clone()
         .unwrap_or_else(|| manifest.peer.clone());
-    let resources = if network == manifest.network {
+    let same_network = network == manifest.network;
+    let gateway = s
+        .gateway_ip
+        .or_else(|| same_network.then(|| default_gateway(manifest)).flatten());
+    let resources = if same_network {
         manifest.resources.clone()
     } else {
         Vec::new()
@@ -108,6 +144,7 @@ pub fn merge(s: &Settings, cache: Option<&Cache>) -> Effective {
     Effective {
         network: network.into(),
         peers,
+        gateway,
         resources,
     }
 }

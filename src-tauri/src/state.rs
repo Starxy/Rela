@@ -1,6 +1,6 @@
 use crate::{
     config::{
-        Effective, Settings, current_manifest, merge,
+        Effective, Settings, current_manifest, default_gateway, merge,
         schema::Cache,
         store::{Credential, Store},
         sync::{Http, fetch_manifest},
@@ -56,6 +56,7 @@ pub struct Snapshot {
     pub effective: Effective,
     pub default_network: String,
     pub default_peers: Vec<String>,
+    pub default_gateway: Option<std::net::Ipv4Addr>,
     pub has_credential: bool,
     pub credential_error: Option<AppError>,
     pub synced_at: Option<String>,
@@ -133,6 +134,7 @@ impl Backend {
             effective,
             default_network: manifest.network.clone(),
             default_peers: manifest.peer.clone(),
+            default_gateway: default_gateway(manifest),
             has_credential,
             credential_error,
             synced_at: cache.as_ref().map(|c| c.synced_at.clone()),
@@ -210,6 +212,7 @@ pub(crate) fn apply_loaded(
     s.effective = merge(&s.settings, data.cache.as_ref());
     s.default_network = manifest.network.clone();
     s.default_peers = manifest.peer.clone();
+    s.default_gateway = default_gateway(manifest);
     if let Some(active) = data.active_profile.as_ref() {
         s.pending_changes = !active.matches(&s.settings, &s.effective);
     } else if s.connection.stage == Stage::Connected
@@ -278,6 +281,13 @@ pub fn publish(app: &AppHandle, data: &mut Data) {
             data.snapshot.probing = false;
         }
     }
+    if data.snapshot.resources_ready {
+        crate::resources::apply_gateway_probe_fallback(
+            &mut data.snapshot.connection,
+            &data.snapshot.effective.resources,
+            &data.snapshot.availability,
+        );
+    }
     data.snapshot.revision += 1;
     crate::tray::refresh(app, &data.snapshot);
     let _ = app.emit("rela://state-changed", &data.snapshot);
@@ -306,7 +316,7 @@ pub fn reload_credential(app: &AppHandle) -> Result<()> {
 
 pub fn sync(app: &AppHandle) -> Result<()> {
     let state = app.state::<Backend>();
-    let (result, trigger_auto) = {
+    let (result, trigger_auto, refresh_gateway) = {
         let _guard = state.syncing.lock().unwrap_or_else(|p| p.into_inner());
         let mut outcome = None;
         for attempt in 0..2 {
@@ -338,6 +348,7 @@ pub fn sync(app: &AppHandle) -> Result<()> {
                 Ok((cache, settings, key))
             });
             let mut d = state.lock();
+            let prev_gateway = d.snapshot.effective.gateway;
             let mut auto = false;
             let result = match saved {
                 Ok((cache, settings, key)) => {
@@ -347,6 +358,8 @@ pub fn sync(app: &AppHandle) -> Result<()> {
                 }
                 Err(err) => Err(err),
             };
+            let gw_changed = d.snapshot.connection.stage == Stage::Connected
+                && d.snapshot.effective.gateway != prev_gateway;
             d.snapshot.syncing = false;
             d.snapshot.sync_status = if result.is_ok() {
                 "已同步"
@@ -357,13 +370,15 @@ pub fn sync(app: &AppHandle) -> Result<()> {
             }
             .into();
             publish(app, &mut d);
-            outcome = Some((result, auto));
+            outcome = Some((result, auto, gw_changed));
             break;
         }
-        outcome.unwrap_or((Err(crate::protocol::SYNC), false))
+        outcome.unwrap_or((Err(crate::protocol::SYNC), false, false))
     };
     if trigger_auto {
         let _ = crate::engine::worker::submit(app, crate::engine::worker::Action::Auto);
+    } else if refresh_gateway && app.try_state::<crate::engine::worker::Control>().is_some() {
+        let _ = crate::engine::worker::submit(app, crate::engine::worker::Action::Focus);
     }
     result
 }

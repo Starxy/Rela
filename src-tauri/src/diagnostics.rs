@@ -159,25 +159,38 @@ fn connector_check(
 }
 fn route_check(own: Option<&Observation>, gateway: Option<Ipv4Addr>) -> Check {
     let c = own.map(|v| &v.connection);
-    let route = c.and_then(|v| v.method).map_or("尚无远端路由", |m| {
+    let route = c.and_then(|v| v.method).map_or("尚无跳板路由", |m| {
         if m == "direct" { "直连" } else { "中继" }
     });
     let target = c
         .and_then(|v| v.target)
         .or(gateway)
         .map(|ip| ip.to_string())
-        .unwrap_or_else(|| "未选定".into());
+        .unwrap_or_else(|| "未配置".into());
     let latency = c.and_then(|v| v.latency_ms);
-    let rtt = latency.map_or_else(|| "暂无实测延迟".into(), |ms| format!("{ms} ms"));
-    Check::new(
-        "路由与网关",
-        if latency.is_some() {
-            "正常"
-        } else {
-            "待检测"
+    let rtt = latency.map_or_else(
+        || "暂无实测延迟".into(),
+        |ms| {
+            if ms == 0 {
+                "<1 ms".into()
+            } else {
+                format!("{ms} ms")
+            }
         },
-        if latency.is_some() { "ok" } else { "muted" },
-        format!("{route}，探测目标 {target}，{rtt}。"),
+    );
+    let connected = own.is_some_and(|v| v.connection.stage == Stage::Connected);
+    let (status, level) = if latency.is_some() {
+        ("正常", "ok")
+    } else if connected && gateway.is_some() {
+        ("不可达", "attention")
+    } else {
+        ("待检测", "muted")
+    };
+    Check::new(
+        "路由与实验室跳板",
+        status,
+        level,
+        format!("{route}，实验室跳板 {target}，{rtt}。"),
     )
 }
 fn resource_check(total: usize, probes: Option<ProbeSummary>) -> Check {
@@ -262,7 +275,7 @@ pub fn inspect(app: &AppHandle) -> Report {
         };
         (
             peers.clone(),
-            s.settings.gateway_ip,
+            s.effective.gateway,
             s.effective.resources.clone(),
             s.resources_ready,
             s.connection.error.clone(),
@@ -272,7 +285,7 @@ pub fn inspect(app: &AppHandle) -> Report {
     let integrity = assets::bundle()
         .and_then(|path| assets::verify(&path))
         .is_ok();
-    let observation = if integrity {
+    let mut observation = if integrity {
         observe::read(state.store.platform.as_ref(), gateway).ok()
     } else {
         None
@@ -285,7 +298,10 @@ pub fn inspect(app: &AppHandle) -> Report {
     };
     let total = items.len();
     let probes = (ready && own.is_some_and(|v| v.connection.stage == Stage::Connected))
-        .then(|| tauri::async_runtime::block_on(resources::probe(items)));
+        .then(|| tauri::async_runtime::block_on(resources::probe(items.clone())));
+    if let (Some(obs), Some(results)) = (observation.as_mut(), probes.as_ref()) {
+        resources::apply_gateway_probe_fallback(&mut obs.connection, &items, results);
+    }
     let mut d = state.lock();
     let matched = d.probe_epoch == epoch && d.snapshot.resources_ready;
     let summary = if matched && let Some(results) = probes {

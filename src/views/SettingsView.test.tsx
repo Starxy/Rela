@@ -52,7 +52,13 @@ const base: Snapshot = {
   },
   default_network: 'lab201',
   default_peers: ['tcp://47.93.55.228:12010'],
-  effective: { network: 'lab201', peers: ['tcp://47.93.55.228:12010'], resources: [] },
+  default_gateway: '192.168.200.10',
+  effective: {
+    network: 'lab201',
+    peers: ['tcp://47.93.55.228:12010'],
+    gateway: '192.168.200.10',
+    resources: [],
+  },
   has_credential: true,
   credential_error: null,
   synced_at: null,
@@ -90,28 +96,38 @@ test('网络名称可清空重填，且保存时按默认网络规范化', async
   )
 })
 
-test('校园网关 IPv4 与配置源地址校验并自动去除首尾空白', async () => {
+test('实验室跳板 IPv4 默认显示 Spark 地址并支持校验、去空白与自定义覆盖', async () => {
   const notify = vi.fn()
   render(<SettingsView data={base} back={vi.fn()} run={run} notify={notify} />)
-  const gw = screen.getByLabelText(/校园网关 IPv4/) as HTMLInputElement
+  const gw = screen.getByLabelText(/实验室跳板 IPv4/) as HTMLInputElement
   const src = screen.getByLabelText(/配置源地址/) as HTMLInputElement
+  expect(gw.value).toBe('192.168.200.10')
 
   fireEvent.change(gw, { target: { value: '10.0.0.999' } })
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
   expect(api.save).not.toHaveBeenCalled()
-  expect(screen.getByRole('alert').textContent).toContain('请输入有效的校园网关 IPv4 地址。')
-  expect(notify).toHaveBeenCalledWith('请输入有效的校园网关 IPv4 地址。', true)
+  expect(screen.getByRole('alert').textContent).toContain('请输入有效的实验室跳板 IPv4 地址。')
+  expect(notify).toHaveBeenCalledWith('请输入有效的实验室跳板 IPv4 地址。', true)
+
+  fireEvent.change(gw, { target: { value: '  192.168.200.10  ' } })
+  fireEvent.click(screen.getByRole('button', { name: '保存' }))
+  await vi.waitFor(() => expect(api.save).toHaveBeenCalledOnce())
+  expect(api.save).toHaveBeenLastCalledWith(
+    expect.objectContaining({ gateway_ip: null }),
+    null,
+  )
+  await screen.findByRole('button', { name: '保存' })
 
   fireEvent.change(gw, { target: { value: '  10.20.0.1  ' } })
   fireEvent.change(src, { target: { value: 'http://insecure.example/resources.json' } })
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
-  expect(api.save).not.toHaveBeenCalled()
+  expect(api.save).toHaveBeenCalledOnce()
   expect(screen.getByRole('alert').textContent).toContain('配置源地址必须以 https:// 开头。')
 
   fireEvent.change(src, { target: { value: '  https://lab.example/resources.json  ' } })
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
-  await vi.waitFor(() => expect(api.save).toHaveBeenCalledOnce())
-  expect(api.save).toHaveBeenCalledWith(
+  await vi.waitFor(() => expect(api.save).toHaveBeenCalledTimes(2))
+  expect(api.save).toHaveBeenLastCalledWith(
     expect.objectContaining({
       gateway_ip: '10.20.0.1',
       custom_resources_url: 'https://lab.example/resources.json',
@@ -130,7 +146,12 @@ test('恢复线上默认节点保留自定义网络，且外部设置更新与�
       peers_override: ['tcp://10.0.0.2:12010'],
       launch_at_login: true,
     },
-    effective: { network: 'custom-net', peers: ['tcp://10.0.0.2:12010'], resources: [] },
+    effective: {
+      network: 'custom-net',
+      peers: ['tcp://10.0.0.2:12010'],
+      gateway: null,
+      resources: [],
+    },
   }
   const notices: (string | undefined)[] = []
   const captureRun = async (job: () => Promise<unknown>, success?: string) => {

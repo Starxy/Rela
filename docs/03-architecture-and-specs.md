@@ -310,8 +310,8 @@ Windows 后端核对 `core.rpc` 中的 PID 与 SCM 返回的服务 PID，经受�
   - 当 `service_running` 但尚未满足其余条件时，精确输出子阶段：`ConnectingPeer` / `AcquiringIp` / `WaitingTun`，前端据此展示清晰的实时等待原因。
 - **路由与延迟计算**：
   - 过滤 `path_len == 0` 的本机路由。
-  - 若配置 `gateway_ip`：查匹配该 IP 或其 `proxy_cidrs` 的路由确定 `direct` / `relay`，对 `gateway_ip` 发 ICMP 探测得真实 `latency_ms`。
-  - 若未配置 `gateway_ip`：从远端节点路由优选最小 `path_len`、其次最低有效 `next_hop_lat` 的目标；若为直连（`path_len == 1`）且 `next_hop_lat > 0.0` 则取该值，否则对该目标发 ICMP 实测 RTT；严禁将 OSPF 代价 `path_latency` 显示为延迟。
+  - `连接方式` 与 `延迟` 严格针对有效实验室跳板 `effective.gateway`（`settings.gateway_ip` 未覆盖时自动取当前清单默认跳板，如 `lab201` 下 Spark 的 `192.168.200.10`）判定，绝不回退到公网接入中转节点（如 `47.93.55.228`）的跳数或单跳延迟。
+  - 在路由表中按最长前缀优先匹配该跳板 IP 本身或其 `proxy_cidrs` 子网路由，以 `path_len == 1` 判定 `direct`（直连）、`path_len > 1` 判定 `relay`（中继）；对跳板 IP 发 ICMP 实测端到端 RTT（若 ICMP 受限而同地址资源 TCP 探测已可达，则回退采用该真实建连耗时），严禁将 OSPF 代价 `path_latency` 显示为延迟。
 
 ---
 

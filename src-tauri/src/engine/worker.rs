@@ -241,7 +241,7 @@ fn run(app: AppHandle, rx: Receiver<(u64, Action)>) {
             if !active(&app, id) {
                 return Ok(());
             }
-            let gateway = state.lock().snapshot.settings.gateway_ip;
+            let gateway = state.lock().snapshot.effective.gateway;
             let mut connection = match observe::read(p, gateway) {
                 Ok(obs) => obs.connection,
                 Err(_)

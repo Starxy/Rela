@@ -112,50 +112,60 @@ pub fn stage(running: bool, node: Option<&Node>, peers: &[Connector], tun: bool)
         Stage::Connected
     })
 }
+fn cidr_prefix(entry: &str, ip: Ipv4Addr) -> Option<u8> {
+    let s = entry.trim();
+    if let Ok(net) = s.parse::<ipnet::Ipv4Net>() {
+        return net.contains(&ip).then_some(net.prefix_len());
+    }
+    s.parse::<Ipv4Addr>().ok().filter(|&a| a == ip).map(|_| 32)
+}
+pub fn gateway_route(routes: &[Route], ip: Ipv4Addr) -> Option<&Route> {
+    routes
+        .iter()
+        .filter(|r| r.path_len > 0)
+        .filter_map(|r| {
+            let specificity = if ipv4(&r.ipv4) == Some(ip) {
+                Some(33u8)
+            } else {
+                r.proxy_cidrs
+                    .split(',')
+                    .filter_map(|s| cidr_prefix(s, ip))
+                    .max()
+            }?;
+            Some((specificity, r))
+        })
+        .min_by(|(sa, a), (sb, b)| {
+            sb.cmp(sa)
+                .then_with(|| a.path_len.cmp(&b.path_len))
+                .then_with(|| {
+                    a.sample()
+                        .unwrap_or(f64::INFINITY)
+                        .total_cmp(&b.sample().unwrap_or(f64::INFINITY))
+                })
+                .then_with(|| a.ipv4.cmp(&b.ipv4))
+        })
+        .map(|(_, r)| r)
+}
 pub fn metrics(
     conn: &mut Connection,
     routes: &[Route],
     gateway: Option<Ipv4Addr>,
     ping: impl Fn(Ipv4Addr) -> Option<u32>,
 ) {
-    let best = if let Some(ip) = gateway {
-        routes
-            .iter()
-            .filter(|r| r.path_len > 0)
-            .find(|r| ipv4(&r.ipv4) == Some(ip))
-            .or_else(|| {
-                routes
-                    .iter()
-                    .filter(|r| r.path_len > 0 && !r.proxy_cidrs.is_empty())
-                    .find(|r| {
-                        r.proxy_cidrs.split(',').any(|s| {
-                            s.trim()
-                                .parse::<ipnet::Ipv4Net>()
-                                .is_ok_and(|net| net.contains(&ip))
-                        })
-                    })
-            })
-    } else {
-        routes
-            .iter()
-            .filter(|r| r.path_len > 0 && ipv4(&r.ipv4).is_some())
-            .min_by(|a, b| {
-                a.path_len
-                    .cmp(&b.path_len)
-                    .then_with(|| {
-                        a.sample()
-                            .unwrap_or(f64::INFINITY)
-                            .total_cmp(&b.sample().unwrap_or(f64::INFINITY))
-                    })
-                    .then_with(|| a.ipv4.cmp(&b.ipv4))
-            })
+    let Some(ip) = gateway else {
+        conn.method = None;
+        conn.target = None;
+        conn.latency_ms = None;
+        conn.gateway_online = None;
+        return;
     };
+    let best = gateway_route(routes, ip);
     conn.method = best.map(|r| if r.path_len == 1 { "direct" } else { "relay" });
-    conn.target = gateway.or_else(|| best.and_then(|r| ipv4(&r.ipv4)));
-    let sample = best
-        .filter(|r| gateway.is_none() && r.path_len == 1)
+    conn.target = Some(ip);
+    let direct_sample = best
+        .filter(|r| r.path_len == 1 && ipv4(&r.ipv4) == Some(ip))
         .and_then(Route::sample)
         .map(|ms| ms.round().max(1.0) as u32);
-    conn.latency_ms = sample.or_else(|| conn.target.and_then(ping));
-    conn.gateway_online = gateway.map(|_| conn.latency_ms.is_some());
+    conn.latency_ms = ping(ip).or(direct_sample);
+    conn.gateway_online = Some(conn.latency_ms.is_some());
 }

@@ -98,6 +98,35 @@ pub async fn probe(items: Vec<Resource>) -> BTreeMap<String, ProbeResult> {
     }
     results
 }
+pub fn apply_gateway_probe_fallback(
+    conn: &mut crate::engine::cli_rpc::Connection,
+    items: &[Resource],
+    availability: &BTreeMap<String, ProbeResult>,
+) {
+    if conn.stage != crate::engine::cli_rpc::Stage::Connected || conn.latency_ms.is_some() {
+        return;
+    }
+    let Some(gateway) = conn.target else {
+        return;
+    };
+    let best = items
+        .iter()
+        .filter(|r| {
+            target(r)
+                .ok()
+                .and_then(|(host, _)| host.parse::<std::net::Ipv4Addr>().ok())
+                == Some(gateway)
+        })
+        .filter_map(|r| match availability.get(&r.id) {
+            Some(ProbeResult::Reachable { elapsed_ms }) => Some(*elapsed_ms),
+            _ => None,
+        })
+        .min();
+    if let Some(ms) = best {
+        conn.latency_ms = Some(ms.min(u32::MAX as u64) as u32);
+        conn.gateway_online = Some(true);
+    }
+}
 pub(crate) fn start(
     app: &AppHandle,
     d: &mut crate::state::Data,

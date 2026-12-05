@@ -53,7 +53,8 @@ const data: Snapshot = {
   },
   default_network: 'lab201',
   default_peers: [],
-  effective: { network: 'lab201', peers: [], resources: [] },
+  default_gateway: '192.168.200.10',
+  effective: { network: 'lab201', peers: [], gateway: '192.168.200.10', resources: [] },
   has_credential: false,
   credential_error: null,
   synced_at: null,
@@ -117,12 +118,27 @@ test('等待虚拟网卡时能取消，真实连接后能复制 IP', async () =>
   expect(api.disconnect).toHaveBeenCalledOnce()
   view.rerender(
     <HomeView
-      data={{ ...data, connection: { ...data.connection, stage: 'connected', virtual_ip: '10.20.1.4' } }}
+      data={{
+        ...data,
+        connection: {
+          ...data.connection,
+          stage: 'connected',
+          virtual_ip: '10.20.1.4',
+          target: '192.168.200.10',
+          latency_ms: 0,
+          method: 'relay',
+          gateway_online: true,
+        },
+      }}
       go={vi.fn()}
       run={run}
     />,
   )
   expect(screen.getAllByText('已就绪')).toHaveLength(4)
+  expect(screen.getByText('实验室跳板')).toBeTruthy()
+  expect(screen.getByText('在线')).toBeTruthy()
+  expect(screen.getByText('<1 ms')).toBeTruthy()
+  expect(screen.getByText('中继')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '复制虚拟 IP 10.20.1.4' }))
   expect(api.copy).toHaveBeenCalledWith('10.20.1.4')
   view.rerender(<HomeView data={data} go={vi.fn()} run={run} />)

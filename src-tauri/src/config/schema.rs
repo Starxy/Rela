@@ -1,7 +1,7 @@
 use super::validate;
 use crate::protocol::{INVALID, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::{collections::HashSet, net::Ipv4Addr};
 pub const MAX_BYTES: usize = 512 * 1024;
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -46,6 +46,8 @@ pub struct Manifest {
     pub version: u64,
     pub network: String,
     pub peer: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<Ipv4Addr>,
     pub resources: Vec<Resource>,
 }
 impl Manifest {
@@ -54,6 +56,9 @@ impl Manifest {
         if self.schema_version != 1
             || !validate::label(&self.network, 128)
             || !validate::peers(&self.peer)
+            || self.gateway.is_some_and(|ip| {
+                ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() || ip.is_broadcast()
+            })
             || self.resources.len() > 256
             || !self
                 .resources

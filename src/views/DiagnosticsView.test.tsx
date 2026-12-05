@@ -12,7 +12,7 @@ test('诊断页复制与导出使用屏幕上同一份报告', async () => {
     generated_at,
     version: '0.3.2',
     checks: [
-      { title: '路由与网关', status: '正常', level: 'ok', detail: '网关延迟 17 ms' },
+      { title: '路由与实验室跳板', status: '正常', level: 'ok', detail: '跳板延迟 17 ms' },
       { title: '实验室资源探测', status: '部分或全部不可达', level: 'attention', detail: '1 / 2 项资源端口可达（1 项超时）。' },
     ],
   })
@@ -25,7 +25,7 @@ test('诊断页复制与导出使用屏幕上同一份报告', async () => {
       }}
     />,
   )
-  await screen.findByText('网关延迟 17 ms')
+  await screen.findByText('跳板延迟 17 ms')
   expect(screen.getByText('1 项需关注')).toBeTruthy()
   fireEvent.click(screen.getByText('复制诊断摘要'))
   fireEvent.click(screen.getByText('导出诊断文件'))

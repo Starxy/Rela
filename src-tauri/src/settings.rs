@@ -128,8 +128,16 @@ pub fn apply(app: &AppHandle, update: Update) -> Result<()> {
         update,
     )?;
     let mut d = state.lock();
+    let prev_gateway = d.snapshot.effective.gateway;
     apply_loaded(&mut d, settings, key);
+    let gw_changed = d.snapshot.connection.stage == Stage::Connected
+        && d.snapshot.effective.gateway != prev_gateway;
     publish(app, &mut d);
+    drop(d);
+    drop(_storage);
+    if gw_changed && app.try_state::<crate::engine::worker::Control>().is_some() {
+        let _ = crate::engine::worker::submit(app, crate::engine::worker::Action::Focus);
+    }
     Ok(())
 }
 
@@ -160,8 +168,16 @@ pub fn restore(app: &AppHandle) -> Result<()> {
         },
     )?;
     let mut d = state.lock();
+    let prev_gateway = d.snapshot.effective.gateway;
     apply_loaded(&mut d, settings, key);
+    let gw_changed = d.snapshot.connection.stage == Stage::Connected
+        && d.snapshot.effective.gateway != prev_gateway;
     publish(app, &mut d);
+    drop(d);
+    drop(_storage);
+    if gw_changed && app.try_state::<crate::engine::worker::Control>().is_some() {
+        let _ = crate::engine::worker::submit(app, crate::engine::worker::Action::Focus);
+    }
     Ok(())
 }
 
